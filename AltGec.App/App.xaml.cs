@@ -1,8 +1,11 @@
 ﻿using System.Diagnostics;
 using System.Threading;
 using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Win32;
 using AltGec.App.Services;
 using AltGec.App.Views;
+using AltGec.Core.Input;
 using AltGec.Core.Session;
 using AltGec.Core.Settings;
 using AltGec.Core.Windows;
@@ -18,10 +21,18 @@ public partial class App : Application
     private ForegroundTracker? _foregroundTracker;
     private TrayIconManager? _trayManager;
     private SwitcherWindow? _switcherWindow;
+    private SwitcherInputMachine? _inputMachine;
+    private LowLevelKeyboardHook? _keyboardHook;
+    private DispatcherTimer? _inactivityTimer;
+    private int _inactivitySeconds;
+    private bool _isSafeMode;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // --guvenli parametresi denetimi
+        _isSafeMode = e.Args.Any(a => string.Equals(a, "--guvenli", StringComparison.OrdinalIgnoreCase));
 
         // Tek çalışan kopya güvencesi (Single Instance Mutex)
         const string mutexName = "AltGec_SingleInstance_Mutex";
@@ -48,8 +59,36 @@ public partial class App : Application
             _mru.RecordActivation(currentForeground.ToInt64());
         }
 
+        // Giriş durum makinesini kur
+        _inputMachine = new SwitcherInputMachine
+        {
+            Enabled = !_isSafeMode && _settings.ReplaceSystemAltTab
+        };
+
         // Geçiş penceresini oluştur
         _switcherWindow = new SwitcherWindow(_windowService, _settings);
+        _switcherWindow.SessionClosed += () =>
+        {
+            _inputMachine?.Reset();
+            _inactivitySeconds = 0;
+        };
+
+        // Düşük seviyeli klavye kancasını kur (--guvenli kipinde kanca kurulmaz)
+        if (!_isSafeMode && _settings.ReplaceSystemAltTab)
+        {
+            _keyboardHook = new LowLevelKeyboardHook(_inputMachine, OnHookAction);
+        }
+
+        // 60 saniye hareketsizlik zaman aşımı koruması
+        _inactivityTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _inactivityTimer.Tick += OnInactivityTick;
+        _inactivityTimer.Start();
+
+        // Oturum kilitlenme/açılma izleyicisi
+        SystemEvents.SessionSwitch += OnSessionSwitch;
 
         // Sistem tepsisi simgesini başlat
         _trayManager = new TrayIconManager(
@@ -58,9 +97,74 @@ public partial class App : Application
             onExit: ExitApp);
     }
 
-    public void ShowSwitcher(bool reverse = false, bool sameApp = false, bool activateForKeyboard = false)
+    private void OnHookAction(InputResult result)
     {
-        if (_settings == null || _windowService == null || _mru == null || _switcherWindow == null) return;
+        // Kanca geri çağrısını UI iş parçacığına hızlıca aktar
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            HandleInputResult(result);
+        });
+    }
+
+    private void HandleInputResult(InputResult result)
+    {
+        _inactivitySeconds = 0;
+
+        // Tam ekranda devre dışı bırakma kontrolü
+        if (result.Action == SwitcherAction.Open && _settings?.DisableWhenFullscreen == true && FullscreenDetector.IsForegroundFullscreen())
+        {
+            _inputMachine?.Reset();
+            return;
+        }
+
+        switch (result.Action)
+        {
+            case SwitcherAction.Open:
+                var opened = ShowSwitcher(reverse: result.Reverse, sameApp: result.SameApp, activateForKeyboard: false);
+                if (!opened)
+                {
+                    _inputMachine?.Reset();
+                }
+                break;
+            case SwitcherAction.Next:
+                _switcherWindow?.Next();
+                break;
+            case SwitcherAction.Previous:
+                _switcherWindow?.Previous();
+                break;
+            case SwitcherAction.MoveUp:
+                _switcherWindow?.MoveUp();
+                break;
+            case SwitcherAction.MoveDown:
+                _switcherWindow?.MoveDown();
+                break;
+            case SwitcherAction.Commit:
+                _switcherWindow?.CommitAndClose();
+                break;
+            case SwitcherAction.Cancel:
+                _switcherWindow?.CancelAndClose();
+                break;
+            case SwitcherAction.CloseSelected:
+                _switcherWindow?.CloseSelected();
+                break;
+            case SwitcherAction.SearchBackspace:
+                _switcherWindow?.SearchBackspace();
+                break;
+            case SwitcherAction.SearchChar:
+                var ch = LowLevelKeyboardHook.ConvertVkToChar(result.VirtualKey);
+                if (ch.HasValue)
+                {
+                    _switcherWindow?.SearchChar(ch.Value);
+                }
+                break;
+            case SwitcherAction.None:
+                break;
+        }
+    }
+
+    public bool ShowSwitcher(bool reverse = false, bool sameApp = false, bool activateForKeyboard = false)
+    {
+        if (_settings == null || _windowService == null || _mru == null || _switcherWindow == null) return false;
 
         var ownPid = Environment.ProcessId;
         var options = _settings.ToOptions(ownPid);
@@ -77,21 +181,56 @@ public partial class App : Application
             }
         }
 
-        if (windows.Count == 0) return;
+        if (windows.Count == 0) return false;
 
         var session = new SwitcherSession(windows, reverse);
         _switcherWindow.ShowSession(session, activateForKeyboard);
+        return true;
+    }
+
+    private void OnInactivityTick(object? sender, EventArgs e)
+    {
+        if (_switcherWindow?.IsVisible == true)
+        {
+            _inactivitySeconds++;
+            if (_inactivitySeconds >= 60)
+            {
+                _switcherWindow.CancelAndClose();
+                _inputMachine?.Reset();
+                _inactivitySeconds = 0;
+            }
+        }
+        else
+        {
+            _inactivitySeconds = 0;
+        }
+    }
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionLock)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _switcherWindow?.CancelAndClose();
+                _inputMachine?.Reset();
+            });
+        }
     }
 
     private void OpenSettings()
     {
-        MessageBox.Show("Ayarlar penceresi Kilometre Taşı 4 kapsamında etkinleştirilecektir.\n\nMevcut ayarlar: " + SwitcherSettings.DefaultPath, "AltGeç Ayarlar", MessageBoxButton.OK, MessageBoxImage.Information);
+        var safeModeText = _isSafeMode ? " (GÜVENLİ KİP AKTİF)" : "";
+        MessageBox.Show($"Ayarlar penceresi Kilometre Taşı 4 kapsamında etkinleştirilecektir.{safeModeText}\n\nMevcut ayarlar: {SwitcherSettings.DefaultPath}", "AltGeç Ayarlar", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void ExitApp()
     {
         _trayManager?.Dispose();
+        _keyboardHook?.Dispose();
         _foregroundTracker?.Dispose();
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+        _inactivityTimer?.Stop();
         _switcherWindow?.Close();
         _instanceMutex?.ReleaseMutex();
         _instanceMutex?.Dispose();
@@ -101,7 +240,10 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _trayManager?.Dispose();
+        _keyboardHook?.Dispose();
         _foregroundTracker?.Dispose();
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+        _inactivityTimer?.Stop();
         _instanceMutex?.ReleaseMutex();
         _instanceMutex?.Dispose();
         base.OnExit(e);

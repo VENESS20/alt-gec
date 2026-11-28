@@ -90,6 +90,31 @@ public partial class SwitcherWindow : Window
         NativeMethods.SetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)exStyle);
     }
 
+    public event Action? SessionClosed;
+
+    public void Next() => _session?.Next();
+    public void Previous() => _session?.Previous();
+    public void MoveUp()
+    {
+        if (_session != null && _layout != null)
+            _session.MoveRow(-1, _layout.Columns);
+    }
+    public void MoveDown()
+    {
+        if (_session != null && _layout != null)
+            _session.MoveRow(1, _layout.Columns);
+    }
+    public void CloseSelected()
+    {
+        if (_session?.Selected != null)
+        {
+            WindowActivator.CloseWindow(_session.Selected.Handle);
+            _session.RemoveSelected();
+        }
+    }
+    public void SearchBackspace() => _session?.Backspace();
+    public void SearchChar(char c) => _session?.AppendChar(c);
+
     public void ShowSession(SwitcherSession session, bool activateForKeyboard = false)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -257,6 +282,7 @@ public partial class SwitcherWindow : Window
             _session = null;
         }
         Hide();
+        SessionClosed?.Invoke();
     }
 
     private void OnThumbnailPlaceholderLoaded(object sender, RoutedEventArgs e)

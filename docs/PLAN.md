@@ -41,24 +41,25 @@ Bu belge, şartname (`docs/SPEC.md`), çekirdek sözleşmesi (`CONTRACT.md`) ve 
 
 ---
 
-### [ ] 3. Klavye Kancası ve Gerçek Alt+Tab Devralma
-- [ ] Düşük Seviyeli Klavye Kancası (`LowLevelKeyboardHook.cs` - `WH_KEYBOARD_LL`):
+### [x] 3. Klavye Kancası ve Gerçek Alt+Tab Devralma
+- [x] Düşük Seviyeli Klavye Kancası (`LowLevelKeyboardHook.cs` - `WH_KEYBOARD_LL`):
   - `SwitcherInputMachine.Handle` ile tuşları durum makinesine iletme.
   - Kanca güvenliği: Geri çağrıda tüm istisnaları yutma ve tuşu sisteme geçirme.
   - `Alt`, `Shift`, `Ctrl`, `Win` tuşlarını asla yutmama.
   - Alt bırakıldığında menü çubuğunun etkinleşmesini engelleme (`SuppressMenuActivation` / sahte tuş vuruşu).
   - Hızlı geri çağrı: İşlemleri UI Dispatcher'a kuyruğa atma.
-- [ ] Gerçek Alt+Tab Devralma:
+- [x] Gerçek Alt+Tab Devralma:
   - Alt basılıyken Tab basılınca `Open` ve `Next`.
   - Alt+Shift+Tab ile `Previous`.
   - Alt bırakılınca `Commit` (seçilen pencereyi öne getir ve kapat).
   - Esc ile `Cancel`.
-- [ ] Takılı Kalma Koruması ve Kararlılık:
-  - Oturum kilitlenmesi / açılması (`WM_WTSSESSION_CHANGE`) izleme ve `machine.Reset()`.
-  - Tam ekran uygulama/oyun algılama (`DisableWhenFullscreen` açıkken `machine.Enabled = false`).
-  - 60 saniye hareketsizlik zaman aşımı koruması.
+- [x] Takılı Kalma Koruması ve Kararlılık:
+  - Oturum kilitlenmesi / açılması (`WM_WTSSESSION_CHANGE` / `SystemEvents.SessionSwitch`) izleme ve `machine.Reset()`.
+  - Tam ekran uygulama/oyun algılama (`DisableWhenFullscreen` açıkken `FullscreenDetector`).
+  - 60 saniye hareketsizlik zaman aşımı koruması (`_inactivityTimer`).
   - Uygulama kapanışında kancayı kesinlikle kaldırma (`UnhookWindowsHookEx`).
-- [ ] Derleme ve test doğrulaması, commit.
+  - `--guvenli` parametresiyle kancasız çalıştırma desteği.
+- [x] Derleme ve test doğrulaması, commit.
 
 ---
 
