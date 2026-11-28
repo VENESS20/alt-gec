@@ -21,6 +21,7 @@ public partial class App : Application
     private ForegroundTracker? _foregroundTracker;
     private TrayIconManager? _trayManager;
     private SwitcherWindow? _switcherWindow;
+    private SettingsWindow? _settingsWindow;
     private SwitcherInputMachine? _inputMachine;
     private LowLevelKeyboardHook? _keyboardHook;
     private DispatcherTimer? _inactivityTimer;
@@ -142,7 +143,7 @@ public partial class App : Application
                 _switcherWindow?.CommitAndClose();
                 break;
             case SwitcherAction.Cancel:
-                _switcherWindow?.CancelAndClose();
+                _switcherWindow?.CancelOrClearSearch();
                 break;
             case SwitcherAction.CloseSelected:
                 _switcherWindow?.CloseSelected();
@@ -220,8 +221,36 @@ public partial class App : Application
 
     private void OpenSettings()
     {
-        var safeModeText = _isSafeMode ? " (GÜVENLİ KİP AKTİF)" : "";
-        MessageBox.Show($"Ayarlar penceresi Kilometre Taşı 4 kapsamında etkinleştirilecektir.{safeModeText}\n\nMevcut ayarlar: {SwitcherSettings.DefaultPath}", "AltGeç Ayarlar", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (_settings == null) return;
+
+        if (_settingsWindow != null && _settingsWindow.IsLoaded)
+        {
+            _settingsWindow.Activate();
+            return;
+        }
+
+        _settingsWindow = new SettingsWindow(_settings, OnSettingsSaved);
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
+    }
+
+    private void OnSettingsSaved(SwitcherSettings updated)
+    {
+        _settings = updated;
+        if (_inputMachine != null)
+        {
+            _inputMachine.Enabled = !_isSafeMode && _settings.ReplaceSystemAltTab;
+        }
+
+        if (!_isSafeMode && _settings.ReplaceSystemAltTab)
+        {
+            _keyboardHook ??= new LowLevelKeyboardHook(_inputMachine!, OnHookAction);
+        }
+        else
+        {
+            _keyboardHook?.Dispose();
+            _keyboardHook = null;
+        }
     }
 
     private void ExitApp()

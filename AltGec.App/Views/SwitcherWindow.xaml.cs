@@ -250,6 +250,23 @@ public partial class SwitcherWindow : Window
             SearchBoxBorder.Visibility = Visibility.Visible;
             SearchQueryText.Text = _session.Query;
         }
+
+        WindowCountText.Text = $"{_session.Count} pencere";
+        EmptyResultsPanel.Visibility = (_session.Count == 0 && !string.IsNullOrEmpty(_session.Query))
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    public void CancelOrClearSearch()
+    {
+        if (_session != null && !string.IsNullOrEmpty(_session.Query))
+        {
+            _session.SetQuery(string.Empty);
+        }
+        else
+        {
+            CancelAndClose();
+        }
     }
 
     public void CommitAndClose()
@@ -400,6 +417,16 @@ public partial class SwitcherWindow : Window
         }
     }
 
+    private void OnCardMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle && sender is FrameworkElement elem && elem.DataContext is WindowCardModel card)
+        {
+            WindowActivator.CloseWindow(card.Window.Handle);
+            _session?.Remove(card.Window.Handle);
+            e.Handled = true;
+        }
+    }
+
     private void OnCloseButtonClick(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.DataContext is WindowCardModel card)
@@ -443,7 +470,7 @@ public partial class SwitcherWindow : Window
                 e.Handled = true;
                 break;
             case Key.Escape:
-                CancelAndClose();
+                CancelOrClearSearch();
                 e.Handled = true;
                 break;
             case Key.Delete:

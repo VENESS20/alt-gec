@@ -63,26 +63,26 @@ Bu belge, şartname (`docs/SPEC.md`), çekirdek sözleşmesi (`CONTRACT.md`) ve 
 
 ---
 
-### [ ] 4. Arama, Delete ile Kapatma, Aynı Uygulama Kipi, Ayarlar, Güvenli Kip
-- [ ] Canlı Yazarak Arama:
+### [x] 4. Arama, Delete ile Kapatma, Aynı Uygulama Kipi, Ayarlar, Güvenli Kip
+- [x] Canlı Yazarak Arama:
   - Harf yazılınca üstte arama kutusu görünmesi (`TextFold` & `WindowSearch`).
-  - Eşleşen sonuç sayısı göstergesi, eşleşme yoksa bilgi mesajı.
-  - `Backspace` ile silme, Esc ile aramayı/geçişi temizleme.
-- [ ] `Delete` Tuşu ile Pencere Kapatma:
+  - Eşleşen sonuç sayısı göstergesi, eşleşme yoksa bilgi mesajı (`EmptyResultsPanel`).
+  - `Backspace` ile silme, Esc ile aramayı temizleme / kapatma.
+- [x] `Delete` Tuşu ile Pencere Kapatma:
   - Seçili pencereye `WM_CLOSE` mesajı gönderme (işlem sonlandırılmaz, nazik kapatma).
   - Kapatılan pencereyi listeden çıkarma.
-  - Fare orta tuş ile de kapatma desteği.
-- [ ] Alt + ` (Aynı Uygulama Kipi):
+  - Fare orta tuş ile de karta tıklayarak kapatma desteği.
+- [x] Alt + ` (Aynı Uygulama Kipi):
   - Yalnızca ön plandaki uygulamanın pencereleri arasında geçiş yapma (`SameApp`).
-- [ ] Başlangıç Bağımsız Değişkeni `--guvenli`:
+- [x] Başlangıç Bağımsız Değişkeni `--guvenli`:
   - Bu parametre verildiğinde kanca devreye sokulmaz, yalnız tepsiden çalışır.
-- [ ] Ayarlar Penceresi (`SettingsWindow.xaml`):
-  - "Alt+Tab'ı devral" aç/kapa.
+- [x] Ayarlar Penceresi (`SettingsWindow.xaml` / `.cs`):
+  - "Alt+Tab'ı devral" aç/kapa (çalışma anında dinamik kanca bağlama/çözme).
   - Küçültülmüş pencereleri dahil et, tüm monitörler, DWM önizlemeleri, tam ekranda devre dışı bırak.
   - Tema seçimi (Koyu / Açık / Sistem).
-  - Dışlanan uygulamalar listesi.
-  - Windows ile birlikte başlat (`HKCU\...\Run`).
-- [ ] Derleme ve test doğrulaması, commit.
+  - Dışlanan uygulamalar listesi (ekleme, kaldırma, `.exe` temizleme).
+  - Windows ile birlikte başlat (`HKCU\...\Run` - `AutoStartHelper.cs`).
+- [x] Derleme ve test doğrulaması, commit.
 
 ---
 
