@@ -220,6 +220,16 @@
                             Click="BtnAddExcluded_Click" />
                 </Grid>
 
+                <Button Content="📋 Çalışan uygulamalardan seç..."
+                        HorizontalAlignment="Left"
+                        Padding="12,6"
+                        Margin="0,0,0,8"
+                        Background="#27272A"
+                        Foreground="#60CDFF"
+                        BorderBrush="#3F3F46"
+                        Cursor="Hand"
+                        Click="BtnPickRunningProcess_Click" />
+
                 <ListBox x:Name="LstExcludedProcesses"
                          Height="120"
                          Background="#202023"

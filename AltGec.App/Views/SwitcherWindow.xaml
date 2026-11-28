@@ -92,6 +92,21 @@
                                         MouseEnter="OnCardMouseEnter"
                                         MouseLeftButtonDown="OnCardMouseLeftButtonDown"
                                         MouseDown="OnCardMouseDown">
+                                    <Border.ContextMenu>
+                                        <ContextMenu Background="#27272A" BorderBrush="#3F3F46" Foreground="#FAFAFA">
+                                            <MenuItem Header="🚫 Bu uygulamayı bir daha gösterme"
+                                                      Click="OnContextMenuBlacklistClick"
+                                                      Foreground="#FAFAFA"
+                                                      FontSize="12"
+                                                      Cursor="Hand" />
+                                            <Separator Background="#3F3F46" />
+                                            <MenuItem Header="✕ Pencereyi Kapat (Del)"
+                                                      Click="OnContextMenuCloseClick"
+                                                      Foreground="#EF4444"
+                                                      FontSize="12"
+                                                      Cursor="Hand" />
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="*" />

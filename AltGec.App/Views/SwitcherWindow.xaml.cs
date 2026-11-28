@@ -427,6 +427,86 @@ public partial class SwitcherWindow : Window
         }
     }
 
+    private void OnContextMenuBlacklistClick(object sender, RoutedEventArgs e)
+    {
+        var card = GetCardFromMenuItem(sender);
+        if (card != null)
+        {
+            BlacklistProcessAndRefresh(card.Window.ProcessName);
+        }
+    }
+
+    private void OnContextMenuCloseClick(object sender, RoutedEventArgs e)
+    {
+        var card = GetCardFromMenuItem(sender);
+        if (card != null)
+        {
+            WindowActivator.CloseWindow(card.Window.Handle);
+            _session?.Remove(card.Window.Handle);
+        }
+    }
+
+    private static WindowCardModel? GetCardFromMenuItem(object sender)
+    {
+        if (sender is MenuItem menuItem)
+        {
+            if (menuItem.DataContext is WindowCardModel card) return card;
+            if (menuItem.Parent is ContextMenu contextMenu && contextMenu.PlacementTarget is FrameworkElement target)
+            {
+                return target.DataContext as WindowCardModel;
+            }
+        }
+        return null;
+    }
+
+    public void BlacklistProcessAndRefresh(string processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return;
+
+        var clean = WindowFilter.StripExe(processName.Trim());
+        if (!_settings.ExcludedProcesses.Any(p => string.Equals(p, clean, StringComparison.OrdinalIgnoreCase)))
+        {
+            _settings.ExcludedProcesses.Add(clean);
+            _settings.Normalize();
+            try
+            {
+                _settings.Save(SwitcherSettings.DefaultPath);
+            }
+            catch
+            {
+                // yut
+            }
+        }
+
+        // Açık oturumdan bu işleme ait pencereleri anında çıkar
+        if (_session != null)
+        {
+            var toRemove = _session.Visible
+                .Where(w => string.Equals(WindowFilter.StripExe(w.ProcessName), clean, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            foreach (var w in toRemove)
+            {
+                _session.Remove(w.Handle);
+            }
+
+            RebuildCardModels();
+            UpdateSearchAndHeader();
+
+            if (_session.Count == 0)
+            {
+                CancelAndClose();
+            }
+            else
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+                {
+                    UpdateAllThumbnails();
+                });
+            }
+        }
+    }
+
     private void OnCloseButtonClick(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.DataContext is WindowCardModel card)

@@ -12,12 +12,14 @@ public partial class SettingsWindow : Window
 {
     private readonly SwitcherSettings _settings;
     private readonly Action<SwitcherSettings> _onSave;
+    private readonly WindowService _windowService;
     private readonly ObservableCollection<string> _excludedProcesses = new();
 
-    public SettingsWindow(SwitcherSettings settings, Action<SwitcherSettings> onSave)
+    public SettingsWindow(SwitcherSettings settings, Action<SwitcherSettings> onSave, WindowService? windowService = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _onSave = onSave ?? throw new ArgumentNullException(nameof(onSave));
+        _windowService = windowService ?? new WindowService();
 
         InitializeComponent();
         LstExcludedProcesses.ItemsSource = _excludedProcesses;
@@ -58,6 +60,33 @@ public partial class SettingsWindow : Window
     private void BtnAddExcluded_Click(object sender, RoutedEventArgs e)
     {
         AddCurrentExcluded();
+    }
+
+    private void BtnPickRunningProcess_Click(object sender, RoutedEventArgs e)
+    {
+        var windows = _windowService.EnumerateWindows(new SwitcherOptions
+        {
+            AllMonitors = true,
+            IncludeMinimized = true,
+            OwnProcessId = Environment.ProcessId
+        });
+
+        var picker = new ProcessPickerWindow(windows, _windowService, _excludedProcesses)
+        {
+            Owner = this
+        };
+
+        if (picker.ShowDialog() == true)
+        {
+            foreach (var proc in picker.SelectedProcessNames)
+            {
+                var clean = WindowFilter.StripExe(proc);
+                if (!_excludedProcesses.Any(p => string.Equals(p, clean, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _excludedProcesses.Add(clean);
+                }
+            }
+        }
     }
 
     private void TxtNewExcluded_KeyDown(object sender, KeyEventArgs e)

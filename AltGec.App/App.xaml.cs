@@ -229,7 +229,7 @@ public partial class App : Application
             return;
         }
 
-        _settingsWindow = new SettingsWindow(_settings, OnSettingsSaved);
+        _settingsWindow = new SettingsWindow(_settings, OnSettingsSaved, _windowService);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
     }

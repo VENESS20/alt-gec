@@ -165,4 +165,40 @@ public class Win32AndIntegrationTests
         // Arama 100 pencerede mikro saniye düzeyinde (< 200 µs) tamamlanmalı
         Assert.True(avgMicroseconds < 500.0, $"Arama filtreleme süresi: {avgMicroseconds:F2} µs");
     }
+
+    [Fact]
+    public void Blacklist_DynamicUpdate_TakesEffectImmediatelyWithoutRestart()
+    {
+        var settings = new SwitcherSettings();
+        var win1 = new WindowInfo(101, "Visual Studio Code", "code.exe", 1001, "Chrome_WidgetWin_1", true, false, false, false, true, false);
+        var win2 = new WindowInfo(102, "Adsız - Not Defteri", "notepad.exe", 1002, "Notepad", true, false, false, false, true, false);
+        var windows = new List<WindowInfo> { win1, win2 };
+
+        // 1. İlk durumda her iki pencere de listelenir
+        var initialOptions = settings.ToOptions(0);
+        var initialFiltered = WindowFilter.Filter(windows, initialOptions);
+        Assert.Equal(2, initialFiltered.Count);
+
+        var session = new SwitcherSession(initialFiltered);
+        Assert.Equal(2, session.Count);
+
+        // 2. Kara listeye dinamik olarak "notepad" eklenir (uygulama yeniden başlatılmadan)
+        settings.ExcludedProcesses.Add("notepad");
+        settings.Normalize();
+
+        // 3. Güncellenmiş ayarlar doğrudan bir sonraki seçeneklere yansır
+        var updatedOptions = settings.ToOptions(0);
+        var updatedFiltered = WindowFilter.Filter(windows, updatedOptions);
+        Assert.Single(updatedFiltered);
+        Assert.Equal("code.exe", updatedFiltered[0].ProcessName);
+
+        // 4. Açık olan oturumdaki pencereler de anında çıkarılabilir
+        var toRemove = session.Visible
+            .Where(w => string.Equals(WindowFilter.StripExe(w.ProcessName), "notepad", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var w in toRemove) session.Remove(w.Handle);
+
+        Assert.Single(session.Visible);
+        Assert.Equal(win1.Handle, session.Visible[0].Handle);
+    }
 }
