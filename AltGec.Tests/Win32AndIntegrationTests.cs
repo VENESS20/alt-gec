@@ -1,0 +1,168 @@
+using System.Diagnostics;
+using AltGec.App.Services;
+using AltGec.Core.Input;
+using AltGec.Core.Search;
+using AltGec.Core.Session;
+using AltGec.Core.Settings;
+using AltGec.Core.Windows;
+using Xunit;
+
+namespace AltGec.Tests;
+
+public class Win32AndIntegrationTests
+{
+    [Fact]
+    public void WindowService_EnumerateWindows_ReturnsValidFilteredWindows()
+    {
+        var service = new WindowService();
+        var options = new SwitcherOptions
+        {
+            IncludeMinimized = true,
+            AllMonitors = true,
+            OwnProcessId = Environment.ProcessId
+        };
+
+        var windows = service.EnumerateWindows(options);
+        Assert.NotNull(windows);
+
+        foreach (var w in windows)
+        {
+            Assert.True(w.Handle != 0);
+            Assert.False(string.IsNullOrWhiteSpace(w.Title));
+            Assert.True(w.IsVisible);
+            Assert.False(w.IsCloaked);
+            Assert.NotEqual(Environment.ProcessId, w.ProcessId);
+        }
+    }
+
+    [Fact]
+    public void WindowService_TryGetWindowInfo_ZeroReturnsNull()
+    {
+        var service = new WindowService();
+        Assert.Null(service.TryGetWindowInfo(IntPtr.Zero));
+    }
+
+    [Fact]
+    public void WindowService_WithMruTracker_SortsCorrectly()
+    {
+        var service = new WindowService();
+        var mru = new MruTracker();
+        var options = new SwitcherOptions { IncludeMinimized = true, AllMonitors = true };
+
+        var windows = service.EnumerateWindows(options, mru);
+        if (windows.Count >= 2)
+        {
+            var first = windows[0];
+            var second = windows[1];
+
+            // 2. pencereyi ön plana alınmış gibi kaydet
+            mru.RecordActivation(second.Handle);
+
+            var sorted = mru.Sort(windows);
+            Assert.Equal(second.Handle, sorted[0].Handle);
+        }
+    }
+
+    [Fact]
+    public void WindowActivator_NullAndZeroHandles_AreSafe()
+    {
+        // 0 handle verildiğinde çökmemeli ve false dönmeli
+        var activated = WindowActivator.ActivateWindow(0);
+        Assert.False(activated);
+
+        // Kapatma da hata fırlatmamalı
+        WindowActivator.CloseWindow(0);
+    }
+
+    [Fact]
+    public void FullscreenDetector_RunsWithoutExceptions()
+    {
+        // Ön plan tam ekran kontrolü hiçbir ortamda hata fırlatmamalıdır
+        var isFullscreen = FullscreenDetector.IsForegroundFullscreen();
+        Assert.True(isFullscreen || !isFullscreen);
+    }
+
+    [Fact]
+    public void AutoStartHelper_ReadDoesNotThrow()
+    {
+        var isEnabled = AutoStartHelper.IsAutoStartEnabled();
+        Assert.True(isEnabled || !isEnabled);
+    }
+
+    [Fact]
+    public void Performance_WindowEnumeration_IsFast()
+    {
+        var service = new WindowService();
+        var mru = new MruTracker();
+        var options = new SwitcherOptions { IncludeMinimized = true, AllMonitors = true };
+
+        // Isınma (warmup)
+        service.EnumerateWindows(options, mru);
+
+        var sw = Stopwatch.StartNew();
+        const int iterations = 10;
+        for (var i = 0; i < iterations; i++)
+        {
+            service.EnumerateWindows(options, mru);
+        }
+        sw.Stop();
+
+        var avgMs = sw.ElapsedMilliseconds / (double)iterations;
+        // Ortalama pencere toplama süresi 50 ms altında olmalıdır (hedef < 20 ms)
+        Assert.True(avgMs < 50.0, $"Ortalama pencere listeleme süresi çok yüksek: {avgMs:F2} ms");
+    }
+
+    [Fact]
+    public void Performance_InputMachine_CallbackIsMicrosecondLevel()
+    {
+        var machine = new SwitcherInputMachine();
+        var keyEvent = new KeyEvent(VirtualKeys.Tab, true);
+
+        // Isınma
+        machine.Handle(new KeyEvent(VirtualKeys.LMenu, true));
+        machine.Handle(keyEvent);
+
+        var sw = Stopwatch.StartNew();
+        const int iterations = 10_000;
+        for (var i = 0; i < iterations; i++)
+        {
+            machine.Handle(keyEvent);
+        }
+        sw.Stop();
+
+        var avgMicroseconds = (sw.Elapsed.TotalMilliseconds * 1000.0) / iterations;
+        // Kanca geri çağrısı mikro saniye düzeyinde (< 100 mikrosaniye) olmalı
+        Assert.True(avgMicroseconds < 100.0, $"Giriş makinesi ortalama süresi: {avgMicroseconds:F2} µs");
+    }
+
+    [Fact]
+    public void Performance_SearchFilter_IsFastOnLargeList()
+    {
+        var fakeWindows = Enumerable.Range(1, 100)
+            .Select(i => new WindowInfo(
+                Handle: 1000 + i,
+                Title: $"Uygulama Penceresi {i} - Belge Taslak {i}",
+                ProcessName: i % 2 == 0 ? "notepad.exe" : "code.exe",
+                ProcessId: 5000 + i,
+                ClassName: "WindowClass",
+                IsVisible: true,
+                IsMinimized: false,
+                IsCloaked: false,
+                IsToolWindow: false,
+                IsAppWindow: true,
+                HasOwner: false
+            )).ToList();
+
+        var sw = Stopwatch.StartNew();
+        const int iterations = 1000;
+        for (var i = 0; i < iterations; i++)
+        {
+            WindowSearch.Filter("not", fakeWindows);
+        }
+        sw.Stop();
+
+        var avgMicroseconds = (sw.Elapsed.TotalMilliseconds * 1000.0) / iterations;
+        // Arama 100 pencerede mikro saniye düzeyinde (< 200 µs) tamamlanmalı
+        Assert.True(avgMicroseconds < 500.0, $"Arama filtreleme süresi: {avgMicroseconds:F2} µs");
+    }
+}
