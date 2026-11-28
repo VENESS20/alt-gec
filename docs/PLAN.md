@@ -15,29 +15,29 @@ Bu belge, şartname (`docs/SPEC.md`), çekirdek sözleşmesi (`CONTRACT.md`) ve 
 
 ---
 
-### [ ] 2. Pencere Listesi, MRU ve Geçiş Penceresi İskeleti
-- [ ] `AltGec.App` WPF projesinin (.NET 8, `net8.0-windows`) oluşturulması ve çözüme (`AltGec.sln`) eklenmesi.
-- [ ] `AltGec.Core` proje referansının verilmesi (Core'a WPF/Win32 bağımlılığı eklenmeden).
-- [ ] Win32 P/Invoke tanımları (`NativeMethods.cs`):
+### [x] 2. Pencere Listesi, MRU ve Geçiş Penceresi İskeleti
+- [x] `AltGec.App` WPF projesinin (.NET 8, `net8.0-windows`) oluşturulması ve çözüme (`AltGec.sln`) eklenmesi.
+- [x] `AltGec.Core` proje referansının verilmesi (Core'a WPF/Win32 bağımlılığı eklenmeden).
+- [x] Win32 P/Invoke tanımları (`NativeMethods.cs`):
   - `EnumWindows`, `IsWindowVisible`, `GetWindowText`, `GetClassName`, `GetWindowThreadProcessId`.
   - `DwmGetWindowAttribute` (`DWMWA_CLOAKED`), `GetWindow(GW_OWNER)`, `GetWindowLongPtr(GWL_EXSTYLE)`.
   - Monitör bilgisi (`MonitorFromWindow`).
   - DWM önizleme tutamacı (`DwmRegisterThumbnail`, `DwmUpdateThumbnailProperties`, `DwmUnregisterThumbnail`).
   - Simge alma (`WM_GETICON`, `GetClassLongPtr`, `ExtractIconEx`).
-- [ ] Pencere Yöneticisi (`WindowService.cs`):
+- [x] Pencere Yöneticisi (`WindowService.cs`):
   - `EnumWindows` ile tüm pencereleri toplayıp `WindowInfo` nesnelerine dönüştürme.
   - `WindowFilter.ShouldList` ile filtreleme.
   - `MruTracker` entegrasyonu ve `EVENT_SYSTEM_FOREGROUND` WinEvent kancası ile aktif pencere takibi (`RecordActivation`).
-- [ ] Sistem Tepsisi İskeleti (`TrayIconManager.cs`):
-  - Tepsi simgesi, "Geçişi Göster", "Ayarlar...", "Çıkış".
-- [ ] Geçiş Penceresi (`SwitcherWindow.xaml` / `.cs`):
+- [x] Sistem Tepsisi İskeleti (`TrayIconManager.cs`):
+  - Tepsi simgesi, "Geçişi Aç", "Ayarlar...", "Çıkış".
+- [x] Geçiş Penceresi (`SwitcherWindow.xaml` / `.cs`):
   - Odak çalmayan (`WS_EX_NOACTIVATE`, `Topmost`), görev çubuğunda görünmeyen (`WS_EX_TOOLWINDOW`).
   - Aktif monitörün ortasında konumlanma.
   - `GridLayout.Compute` ile dinamik kart ızgarası.
   - Her kart: DWM canlı önizleme alanı, uygulama simgesi, başlık, işlem adı.
   - Klavye (Ok tuşları, Enter, Esc) ve fare (hover seçimi, tıklamayla etkinleştirme).
   - Pencere Etkinleştirme (`WindowActivator.cs`: `SetForegroundWindow`, `ShowWindow(SW_RESTORE)`, Alt tuşu serbest bırakma ince ayarları).
-- [ ] Derleme ve test doğrulaması, commit.
+- [x] Derleme ve test doğrulaması, commit.
 
 ---
 

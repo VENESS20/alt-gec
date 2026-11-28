@@ -1,0 +1,457 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using AltGec.App.Interop;
+using AltGec.App.Services;
+using AltGec.Core.Session;
+using AltGec.Core.Settings;
+using AltGec.Core.Windows;
+
+namespace AltGec.App.Views;
+
+public sealed class WindowCardModel : INotifyPropertyChanged
+{
+    private bool _isSelected;
+
+    public WindowCardModel(WindowInfo window, ImageSource? icon, double width, double height, double gap, int index)
+    {
+        Window = window;
+        Icon = icon;
+        CardWidth = width;
+        CardHeight = height;
+        Margin = new Thickness(gap / 2);
+        Index = index;
+    }
+
+    public WindowInfo Window { get; }
+    public ImageSource? Icon { get; }
+    public string Title => Window.Title;
+    public string ProcessName => Window.ProcessName;
+    public double CardWidth { get; set; }
+    public double CardHeight { get; set; }
+    public Thickness Margin { get; set; }
+    public int Index { get; set; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected != value)
+            {
+                _isSelected = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+public partial class SwitcherWindow : Window
+{
+    private SwitcherSession? _session;
+    private GridLayoutResult? _layout;
+    private readonly WindowService _windowService;
+    private readonly SwitcherSettings _settings;
+    private readonly List<WindowCardModel> _cardModels = new();
+    private readonly Dictionary<long, IntPtr> _thumbnails = new();
+    private readonly Dictionary<long, FrameworkElement> _placeholders = new();
+    private bool _isClosingSession;
+    private IntPtr _hwnd;
+
+    public SwitcherWindow(WindowService windowService, SwitcherSettings settings)
+    {
+        _windowService = windowService ?? throw new ArgumentNullException(nameof(windowService));
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+
+        InitializeComponent();
+
+        SourceInitialized += OnSourceInitialized;
+        Deactivated += OnWindowDeactivated;
+        KeyDown += OnWindowKeyDown;
+        TextInput += OnWindowTextInput;
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        _hwnd = new WindowInteropHelper(this).Handle;
+
+        // Odak çalmayan (WS_EX_NOACTIVATE) ve görev çubuğunda görünmeyen (WS_EX_TOOLWINDOW) pencere stili
+        var exStyle = NativeMethods.GetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+        exStyle |= NativeMethods.WS_EX_TOOLWINDOW;
+        exStyle |= NativeMethods.WS_EX_NOACTIVATE;
+        NativeMethods.SetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)exStyle);
+    }
+
+    public void ShowSession(SwitcherSession session, bool activateForKeyboard = false)
+    {
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _session.Changed += OnSessionChanged;
+        _isClosingSession = false;
+
+        // Ekran boyutunu al (mevcut aktif pencerenin monitörü veya birincil monitör)
+        var foregroundHwnd = NativeMethods.GetForegroundWindow();
+        var hMonitor = NativeMethods.MonitorFromWindow(foregroundHwnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+
+        var mi = new NativeMethods.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MONITORINFO>() };
+        NativeMethods.GetMonitorInfo(hMonitor, ref mi);
+
+        // WPF DIP dönüşümü için DPI ölçeğini hesapla
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var dpiX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        var dpiY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+
+        var workAreaWidth = mi.rcWork.Width / dpiX;
+        var workAreaHeight = mi.rcWork.Height / dpiY;
+        var workAreaLeft = mi.rcWork.Left / dpiX;
+        var workAreaTop = mi.rcWork.Top / dpiY;
+
+        var maxAvailableWidth = workAreaWidth * 0.85;
+        var maxAvailableHeight = workAreaHeight * 0.85;
+
+        // Izgara boyutunu hesapla
+        _layout = GridLayout.Compute(session.Count, maxAvailableWidth, maxAvailableHeight);
+
+        // Kart modellerini oluştur
+        RebuildCardModels();
+
+        // Pencere genişlik ve yüksekliğini belirle
+        var totalCols = Math.Max(1, Math.Min(_layout.Columns, session.Count));
+        var totalRows = _layout.Rows;
+        
+        var desiredWidth = totalCols * (_layout.CardWidth + _layout.Gap) + _layout.Gap + 36;
+        var desiredHeight = Math.Min(maxAvailableHeight, totalRows * (_layout.CardHeight + _layout.Gap) + _layout.Gap + 110);
+
+        Width = Math.Min(desiredWidth, maxAvailableWidth);
+        Height = Math.Min(desiredHeight, maxAvailableHeight);
+
+        // Monitörün ortasına hizala
+        Left = workAreaLeft + (workAreaWidth - Width) / 2;
+        Top = workAreaTop + (workAreaHeight - Height) / 2;
+
+        UpdateSearchAndHeader();
+
+        Show();
+
+        if (activateForKeyboard)
+        {
+            Activate();
+            Focus();
+        }
+
+        // Layout güncellendiğinde DWM önizlemelerini güncelle
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            UpdateAllThumbnails();
+        });
+    }
+
+    private void RebuildCardModels()
+    {
+        ClearThumbnails();
+        _cardModels.Clear();
+
+        if (_session == null || _layout == null) return;
+
+        var visible = _session.Visible;
+        for (var i = 0; i < visible.Count; i++)
+        {
+            var w = visible[i];
+            var icon = _windowService.GetWindowIcon(w);
+            var model = new WindowCardModel(w, icon, _layout.CardWidth, _layout.CardHeight, _layout.Gap, i)
+            {
+                IsSelected = (i == _session.SelectedIndex)
+            };
+            _cardModels.Add(model);
+        }
+
+        CardsItemsControl.ItemsSource = null;
+        CardsItemsControl.ItemsSource = _cardModels;
+        WindowCountText.Text = $"{_session.Count} pencere";
+    }
+
+    private void OnSessionChanged(object? sender, EventArgs e)
+    {
+        if (_session == null) return;
+
+        // Arama sorgusu değiştiyse kartları yeniden yapılandır
+        if (_cardModels.Count != _session.Visible.Count)
+        {
+            RebuildCardModels();
+        }
+        else
+        {
+            // Yalnızca seçili olanı güncelle
+            for (var i = 0; i < _cardModels.Count; i++)
+            {
+                _cardModels[i].IsSelected = (i == _session.SelectedIndex);
+            }
+        }
+
+        UpdateSearchAndHeader();
+        ScrollSelectedIntoView();
+
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        {
+            UpdateAllThumbnails();
+        });
+    }
+
+    private void ScrollSelectedIntoView()
+    {
+        if (_session == null || _session.SelectedIndex < 0 || _session.SelectedIndex >= _cardModels.Count) return;
+        var selectedModel = _cardModels[_session.SelectedIndex];
+        var container = CardsItemsControl.ItemContainerGenerator.ContainerFromItem(selectedModel) as FrameworkElement;
+        container?.BringIntoView();
+    }
+
+    private void UpdateSearchAndHeader()
+    {
+        if (_session == null) return;
+        if (string.IsNullOrEmpty(_session.Query))
+        {
+            SearchBoxBorder.Visibility = Visibility.Collapsed;
+            SearchQueryText.Text = string.Empty;
+        }
+        else
+        {
+            SearchBoxBorder.Visibility = Visibility.Visible;
+            SearchQueryText.Text = _session.Query;
+        }
+    }
+
+    public void CommitAndClose()
+    {
+        if (_isClosingSession) return;
+        _isClosingSession = true;
+
+        var selected = _session?.Selected;
+        HideSwitcher();
+
+        if (selected != null)
+        {
+            WindowActivator.ActivateWindow(selected.Handle);
+        }
+    }
+
+    public void CancelAndClose()
+    {
+        if (_isClosingSession) return;
+        _isClosingSession = true;
+        HideSwitcher();
+    }
+
+    private void HideSwitcher()
+    {
+        ClearThumbnails();
+        if (_session != null)
+        {
+            _session.Changed -= OnSessionChanged;
+            _session = null;
+        }
+        Hide();
+    }
+
+    private void OnThumbnailPlaceholderLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement elem && elem.DataContext is WindowCardModel card)
+        {
+            _placeholders[card.Window.Handle] = elem;
+            if (_settings.ShowThumbnails)
+            {
+                UpdateThumbnail(card.Window.Handle, elem);
+            }
+        }
+    }
+
+    private void OnThumbnailPlaceholderUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement elem && elem.DataContext is WindowCardModel card)
+        {
+            _placeholders.Remove(card.Window.Handle);
+            UnregisterThumbnail(card.Window.Handle);
+        }
+    }
+
+    private void UpdateAllThumbnails()
+    {
+        if (!_settings.ShowThumbnails || _hwnd == IntPtr.Zero || !IsVisible) return;
+
+        foreach (var pair in _placeholders)
+        {
+            UpdateThumbnail(pair.Key, pair.Value);
+        }
+    }
+
+    private void UpdateThumbnail(long hwnd, FrameworkElement placeholder)
+    {
+        if (!_settings.ShowThumbnails || _hwnd == IntPtr.Zero || !IsVisible) return;
+        if (!placeholder.IsLoaded || placeholder.ActualWidth <= 0 || placeholder.ActualHeight <= 0) return;
+
+        try
+        {
+            // Ekran/Pencere göreli koordinatlarını al
+            var transform = placeholder.TransformToAncestor(this);
+            var point = transform.Transform(new Point(0, 0));
+
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var dpiX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+            var dpiY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+
+            var destRect = new NativeMethods.RECT(
+                (int)Math.Round(point.X * dpiX),
+                (int)Math.Round(point.Y * dpiY),
+                (int)Math.Round((point.X + placeholder.ActualWidth) * dpiX),
+                (int)Math.Round((point.Y + placeholder.ActualHeight) * dpiY));
+
+            if (!_thumbnails.TryGetValue(hwnd, out var thumbId))
+            {
+                var hr = NativeMethods.DwmRegisterThumbnail(_hwnd, (IntPtr)hwnd, out thumbId);
+                if (hr != 0 || thumbId == IntPtr.Zero)
+                {
+                    return;
+                }
+                _thumbnails[hwnd] = thumbId;
+            }
+
+            var props = new NativeMethods.DWM_THUMBNAIL_PROPERTIES
+            {
+                dwFlags = NativeMethods.DWM_TNP_RECTDESTINATION | NativeMethods.DWM_TNP_VISIBLE | NativeMethods.DWM_TNP_OPACITY,
+                rcDestination = destRect,
+                opacity = 255,
+                fVisible = true,
+                fSourceClientAreaOnly = false
+            };
+
+            NativeMethods.DwmUpdateThumbnailProperties(thumbId, ref props);
+        }
+        catch
+        {
+            // DWM hatalarını yut (pencere kapanmış veya erişilemiyor olabilir)
+        }
+    }
+
+    private void UnregisterThumbnail(long hwnd)
+    {
+        if (_thumbnails.TryGetValue(hwnd, out var thumbId))
+        {
+            NativeMethods.DwmUnregisterThumbnail(thumbId);
+            _thumbnails.Remove(hwnd);
+        }
+    }
+
+    private void ClearThumbnails()
+    {
+        foreach (var thumbId in _thumbnails.Values)
+        {
+            NativeMethods.DwmUnregisterThumbnail(thumbId);
+        }
+        _thumbnails.Clear();
+        _placeholders.Clear();
+    }
+
+    private void OnCardMouseEnter(object sender, MouseEventArgs e)
+    {
+        if (sender is FrameworkElement elem && elem.DataContext is WindowCardModel card)
+        {
+            _session?.SelectIndex(card.Index);
+        }
+    }
+
+    private void OnCardMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement elem && elem.DataContext is WindowCardModel card)
+        {
+            _session?.SelectIndex(card.Index);
+            CommitAndClose();
+        }
+    }
+
+    private void OnCloseButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is WindowCardModel card)
+        {
+            WindowActivator.CloseWindow(card.Window.Handle);
+            _session?.Remove(card.Window.Handle);
+        }
+    }
+
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_session == null) return;
+
+        switch (e.Key)
+        {
+            case Key.Tab:
+                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+                    _session.Previous();
+                else
+                    _session.Next();
+                e.Handled = true;
+                break;
+            case Key.Right:
+                _session.Next();
+                e.Handled = true;
+                break;
+            case Key.Left:
+                _session.Previous();
+                e.Handled = true;
+                break;
+            case Key.Down:
+                if (_layout != null) _session.MoveRow(1, _layout.Columns);
+                e.Handled = true;
+                break;
+            case Key.Up:
+                if (_layout != null) _session.MoveRow(-1, _layout.Columns);
+                e.Handled = true;
+                break;
+            case Key.Enter:
+                CommitAndClose();
+                e.Handled = true;
+                break;
+            case Key.Escape:
+                CancelAndClose();
+                e.Handled = true;
+                break;
+            case Key.Delete:
+                if (_session.Selected != null)
+                {
+                    WindowActivator.CloseWindow(_session.Selected.Handle);
+                    _session.RemoveSelected();
+                }
+                e.Handled = true;
+                break;
+            case Key.Back:
+                _session.Backspace();
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void OnWindowTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (_session == null || string.IsNullOrEmpty(e.Text)) return;
+        var c = e.Text[0];
+        if (!char.IsControl(c))
+        {
+            _session.AppendChar(c);
+            e.Handled = true;
+        }
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        // Yalnızca klavye odağı olan kitleme durumlarında pencere arkaya düşerse iptal et
+        if (IsActive && !_isClosingSession)
+        {
+            CancelAndClose();
+        }
+    }
+}
