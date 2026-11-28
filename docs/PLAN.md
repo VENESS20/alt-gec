@@ -1,0 +1,101 @@
+# AltGeç Geliştirme Planı
+
+Bu belge, şartname (`docs/SPEC.md`), çekirdek sözleşmesi (`CONTRACT.md`) ve iş bölümü yönergelerine (`ANTIGRAVITY-PROMPT.md`) uygun olarak belirlenen kilometre taşlarını ve durumlarını takip eder.
+
+---
+
+## Kilometre Taşları
+
+### [x] 1. Çekirdek Derleniyor ve Testler Geçiyor
+- [x] .NET 8 SDK önkoşul kontrolü (`dotnet --list-sdks`).
+- [x] `AltGec.Core` ve `AltGec.Tests` derlemesi (`dotnet build`).
+- [x] Çekirdek birim testlerinin çalıştırılması (`dotnet test`).
+  - **Sonuç:** 79/79 test sıfır hatayla geçti. Core veya test kodunda değişiklik ihtiyacı doğmadı.
+- [x] `docs/PLAN.md` plan dosyasının oluşturulması.
+
+---
+
+### [ ] 2. Pencere Listesi, MRU ve Geçiş Penceresi İskeleti
+- [ ] `AltGec.App` WPF projesinin (.NET 8, `net8.0-windows`) oluşturulması ve çözüme (`AltGec.sln`) eklenmesi.
+- [ ] `AltGec.Core` proje referansının verilmesi (Core'a WPF/Win32 bağımlılığı eklenmeden).
+- [ ] Win32 P/Invoke tanımları (`NativeMethods.cs`):
+  - `EnumWindows`, `IsWindowVisible`, `GetWindowText`, `GetClassName`, `GetWindowThreadProcessId`.
+  - `DwmGetWindowAttribute` (`DWMWA_CLOAKED`), `GetWindow(GW_OWNER)`, `GetWindowLongPtr(GWL_EXSTYLE)`.
+  - Monitör bilgisi (`MonitorFromWindow`).
+  - DWM önizleme tutamacı (`DwmRegisterThumbnail`, `DwmUpdateThumbnailProperties`, `DwmUnregisterThumbnail`).
+  - Simge alma (`WM_GETICON`, `GetClassLongPtr`, `ExtractIconEx`).
+- [ ] Pencere Yöneticisi (`WindowService.cs`):
+  - `EnumWindows` ile tüm pencereleri toplayıp `WindowInfo` nesnelerine dönüştürme.
+  - `WindowFilter.ShouldList` ile filtreleme.
+  - `MruTracker` entegrasyonu ve `EVENT_SYSTEM_FOREGROUND` WinEvent kancası ile aktif pencere takibi (`RecordActivation`).
+- [ ] Sistem Tepsisi İskeleti (`TrayIconManager.cs`):
+  - Tepsi simgesi, "Geçişi Göster", "Ayarlar...", "Çıkış".
+- [ ] Geçiş Penceresi (`SwitcherWindow.xaml` / `.cs`):
+  - Odak çalmayan (`WS_EX_NOACTIVATE`, `Topmost`), görev çubuğunda görünmeyen (`WS_EX_TOOLWINDOW`).
+  - Aktif monitörün ortasında konumlanma.
+  - `GridLayout.Compute` ile dinamik kart ızgarası.
+  - Her kart: DWM canlı önizleme alanı, uygulama simgesi, başlık, işlem adı.
+  - Klavye (Ok tuşları, Enter, Esc) ve fare (hover seçimi, tıklamayla etkinleştirme).
+  - Pencere Etkinleştirme (`WindowActivator.cs`: `SetForegroundWindow`, `ShowWindow(SW_RESTORE)`, Alt tuşu serbest bırakma ince ayarları).
+- [ ] Derleme ve test doğrulaması, commit.
+
+---
+
+### [ ] 3. Klavye Kancası ve Gerçek Alt+Tab Devralma
+- [ ] Düşük Seviyeli Klavye Kancası (`LowLevelKeyboardHook.cs` - `WH_KEYBOARD_LL`):
+  - `SwitcherInputMachine.Handle` ile tuşları durum makinesine iletme.
+  - Kanca güvenliği: Geri çağrıda tüm istisnaları yutma ve tuşu sisteme geçirme.
+  - `Alt`, `Shift`, `Ctrl`, `Win` tuşlarını asla yutmama.
+  - Alt bırakıldığında menü çubuğunun etkinleşmesini engelleme (`SuppressMenuActivation` / sahte tuş vuruşu).
+  - Hızlı geri çağrı: İşlemleri UI Dispatcher'a kuyruğa atma.
+- [ ] Gerçek Alt+Tab Devralma:
+  - Alt basılıyken Tab basılınca `Open` ve `Next`.
+  - Alt+Shift+Tab ile `Previous`.
+  - Alt bırakılınca `Commit` (seçilen pencereyi öne getir ve kapat).
+  - Esc ile `Cancel`.
+- [ ] Takılı Kalma Koruması ve Kararlılık:
+  - Oturum kilitlenmesi / açılması (`WM_WTSSESSION_CHANGE`) izleme ve `machine.Reset()`.
+  - Tam ekran uygulama/oyun algılama (`DisableWhenFullscreen` açıkken `machine.Enabled = false`).
+  - 60 saniye hareketsizlik zaman aşımı koruması.
+  - Uygulama kapanışında kancayı kesinlikle kaldırma (`UnhookWindowsHookEx`).
+- [ ] Derleme ve test doğrulaması, commit.
+
+---
+
+### [ ] 4. Arama, Delete ile Kapatma, Aynı Uygulama Kipi, Ayarlar, Güvenli Kip
+- [ ] Canlı Yazarak Arama:
+  - Harf yazılınca üstte arama kutusu görünmesi (`TextFold` & `WindowSearch`).
+  - Eşleşen sonuç sayısı göstergesi, eşleşme yoksa bilgi mesajı.
+  - `Backspace` ile silme, Esc ile aramayı/geçişi temizleme.
+- [ ] `Delete` Tuşu ile Pencere Kapatma:
+  - Seçili pencereye `WM_CLOSE` mesajı gönderme (işlem sonlandırılmaz, nazik kapatma).
+  - Kapatılan pencereyi listeden çıkarma.
+  - Fare orta tuş ile de kapatma desteği.
+- [ ] Alt + ` (Aynı Uygulama Kipi):
+  - Yalnızca ön plandaki uygulamanın pencereleri arasında geçiş yapma (`SameApp`).
+- [ ] Başlangıç Bağımsız Değişkeni `--guvenli`:
+  - Bu parametre verildiğinde kanca devreye sokulmaz, yalnız tepsiden çalışır.
+- [ ] Ayarlar Penceresi (`SettingsWindow.xaml`):
+  - "Alt+Tab'ı devral" aç/kapa.
+  - Küçültülmüş pencereleri dahil et, tüm monitörler, DWM önizlemeleri, tam ekranda devre dışı bırak.
+  - Tema seçimi (Koyu / Açık / Sistem).
+  - Dışlanan uygulamalar listesi.
+  - Windows ile birlikte başlat (`HKCU\...\Run`).
+- [ ] Derleme ve test doğrulaması, commit.
+
+---
+
+### [ ] 5. Arayüz Testleri, Performans Ölçümleri, Cilalama, Dokümantasyon
+- [ ] `AltGec.Tests` içine Win32 ve arayüz testleri:
+  - Yardımcı pencerelerle `EnumWindows` listeleme ve süzme doğruluğu.
+  - MRU sıra sıralama ve aktivasyon takibi testi.
+  - Pencere etkinleştirme testi.
+  - `WM_CLOSE` ile nazik kapatma testi.
+- [ ] Performans ve gecikme ölçümleri (SPEC hedefleri):
+  - Pencere listesi toplama süresi.
+  - Alt+Tab basışından ilk kareye gecikme süresi (hedef < 150 ms).
+  - Kanca geri çağrısı süresi ve mikro ölçüm (hedef < 1 ms).
+- [ ] `README.md` (özellikler, mimari, kısayollar, güvenlik, ölçümler, sınırlar).
+- [ ] `docs/MANUEL-TEST.md` adım adım test senaryoları.
+- [ ] `dotnet build -c Release` ve son test çalıştırması.
+- [ ] Son commit.
