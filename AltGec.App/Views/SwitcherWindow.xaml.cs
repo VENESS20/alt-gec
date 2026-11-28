@@ -121,49 +121,117 @@ public partial class SwitcherWindow : Window
         _session.Changed += OnSessionChanged;
         _isClosingSession = false;
 
-        // Ekran boyutunu al (mevcut aktif pencerenin monitörü veya birincil monitör)
+        // 1. Hedef Monitörü Belirle (Fare imleci veya ön plan penceresine göre)
+        NativeMethods.GetCursorPos(out var cursorPos);
         var foregroundHwnd = NativeMethods.GetForegroundWindow();
-        var hMonitor = NativeMethods.MonitorFromWindow(foregroundHwnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        IntPtr hMonitor = IntPtr.Zero;
+
+        // Kullanıcı sol/diğer monitöre tıkladığında (masaüstü veya uygulama) fare veya pencere oradadır
+        if (foregroundHwnd != IntPtr.Zero && !IsShellWindow(foregroundHwnd))
+        {
+            hMonitor = NativeMethods.MonitorFromWindow(foregroundHwnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        }
+        else
+        {
+            hMonitor = NativeMethods.MonitorFromPoint(cursorPos, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        }
+
+        if (hMonitor == IntPtr.Zero)
+        {
+            hMonitor = NativeMethods.MonitorFromPoint(cursorPos, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        }
 
         var mi = new NativeMethods.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MONITORINFO>() };
         NativeMethods.GetMonitorInfo(hMonitor, ref mi);
 
-        // WPF DIP dönüşümü için DPI ölçeğini hesapla
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var dpiX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
-        var dpiY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+        // 2. O Monitörün Gerçek Donanım DPI Ölçeğini Al (PerMonitorV2)
+        double dpiX = 1.0;
+        double dpiY = 1.0;
+        try
+        {
+            if (NativeMethods.GetDpiForMonitor(hMonitor, NativeMethods.MDT_EFFECTIVE_DPI, out uint monDpiX, out uint monDpiY) == 0)
+            {
+                dpiX = monDpiX / 96.0;
+                dpiY = monDpiY / 96.0;
+            }
+        }
+        catch
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            dpiX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+            dpiY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+        }
 
-        var workAreaWidth = mi.rcWork.Width / dpiX;
-        var workAreaHeight = mi.rcWork.Height / dpiY;
-        var workAreaLeft = mi.rcWork.Left / dpiX;
-        var workAreaTop = mi.rcWork.Top / dpiY;
+        if (dpiX <= 0) dpiX = 1.0;
+        if (dpiY <= 0) dpiY = 1.0;
 
-        var maxAvailableWidth = workAreaWidth * 0.85;
-        var maxAvailableHeight = workAreaHeight * 0.85;
+        int workWidthPx = mi.rcWork.Width;
+        int workHeightPx = mi.rcWork.Height;
 
-        // Izgara boyutunu hesapla
+        double workAreaDipWidth = workWidthPx / dpiX;
+        double workAreaDipHeight = workHeightPx / dpiY;
+
+        double maxAvailableWidth = workAreaDipWidth * 0.85;
+        double maxAvailableHeight = workAreaDipHeight * 0.85;
+
+        // 3. Izgara boyutunu hesapla
         _layout = GridLayout.Compute(session.Count, maxAvailableWidth, maxAvailableHeight);
 
         // Kart modellerini oluştur
         RebuildCardModels();
 
-        // Pencere genişlik ve yüksekliğini belirle
+        // Pencere genişlik ve yüksekliğini belirle (DIP cinsinden)
         var totalCols = Math.Max(1, Math.Min(_layout.Columns, session.Count));
         var totalRows = _layout.Rows;
         
-        var desiredWidth = totalCols * (_layout.CardWidth + _layout.Gap) + _layout.Gap + 36;
-        var desiredHeight = Math.Min(maxAvailableHeight, totalRows * (_layout.CardHeight + _layout.Gap) + _layout.Gap + 110);
+        var desiredWidthDip = totalCols * (_layout.CardWidth + _layout.Gap) + _layout.Gap + 36;
+        var desiredHeightDip = Math.Min(maxAvailableHeight, totalRows * (_layout.CardHeight + _layout.Gap) + _layout.Gap + 110);
 
-        Width = Math.Min(desiredWidth, maxAvailableWidth);
-        Height = Math.Min(desiredHeight, maxAvailableHeight);
+        double targetWidthDip = Math.Min(desiredWidthDip, maxAvailableWidth);
+        double targetHeightDip = Math.Min(desiredHeightDip, maxAvailableHeight);
 
-        // Monitörün ortasına hizala
-        Left = workAreaLeft + (workAreaWidth - Width) / 2;
-        Top = workAreaTop + (workAreaHeight - Height) / 2;
+        Width = targetWidthDip;
+        Height = targetHeightDip;
+
+        // 4. Fiziksel Piksel Konumu (Negatif koordinatlı sol monitörlerde kaymayı engeller)
+        int targetWidthPx = (int)Math.Round(targetWidthDip * dpiX);
+        int targetHeightPx = (int)Math.Round(targetHeightDip * dpiY);
+
+        int targetLeftPx = mi.rcWork.Left + (workWidthPx - targetWidthPx) / 2;
+        int targetTopPx = mi.rcWork.Top + (workHeightPx - targetHeightPx) / 2;
 
         UpdateSearchAndHeader();
 
+        // 5. Pencereyi Doğrudan Win32 SetWindowPos ile Konumlandır (WPF negatif koordinat kaydırma hatasını çözer!)
+        if (_hwnd != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowPos(
+                _hwnd,
+                IntPtr.Zero,
+                targetLeftPx,
+                targetTopPx,
+                targetWidthPx,
+                targetHeightPx,
+                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+        }
+
+        Left = targetLeftPx / dpiX;
+        Top = targetTopPx / dpiY;
+
         Show();
+
+        // Pencere gösterildikten sonra konum güvencesi
+        if (_hwnd != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowPos(
+                _hwnd,
+                IntPtr.Zero,
+                targetLeftPx,
+                targetTopPx,
+                targetWidthPx,
+                targetHeightPx,
+                NativeMethods.SWP_NOZORDER | (activateForKeyboard ? 0 : NativeMethods.SWP_NOACTIVATE) | NativeMethods.SWP_SHOWWINDOW);
+        }
 
         if (activateForKeyboard)
         {
@@ -176,6 +244,17 @@ public partial class SwitcherWindow : Window
         {
             UpdateAllThumbnails();
         });
+    }
+
+    private static bool IsShellWindow(IntPtr hWnd)
+    {
+        var classSb = new System.Text.StringBuilder(256);
+        NativeMethods.GetClassName(hWnd, classSb, 256);
+        var cls = classSb.ToString();
+        return string.Equals(cls, "Progman", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(cls, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(cls, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(cls, "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase);
     }
 
     private void RebuildCardModels()
