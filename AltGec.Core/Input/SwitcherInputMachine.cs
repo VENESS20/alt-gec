@@ -75,12 +75,19 @@ public sealed class SwitcherInputMachine
     private bool _active;
     private bool _menuSuppressPending;
     private readonly HashSet<int> _swallowedDown = new();
+    private readonly object _gate = new(); // kanca iş parçacığı ile arayüz (Reset) aynı anda erişebilir
 
     /// <summary>false iken hiçbir tuş yutulmaz/işlenmez (yalnız değiştirici durumu izlenir).</summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>"Aynı uygulamanın pencereleri" tuşu (Alt + bu tuş). 0 ise kapalı.</summary>
     public int SameAppVirtualKey { get; set; } = VirtualKeys.Oem3;
+
+    /// <summary>
+    /// Alt+Tab (veya Alt+aynı-uygulama) ile geçişi AÇMADAN hemen önce çağrılır. false dönerse tuş yutulmaz ve
+    /// sisteme geçer (ör. tam ekran oyunda Windows'un kendi Alt+Tab'ı çalışsın). İstisna fırlatırsa açılışa izin verilir.
+    /// </summary>
+    public Func<bool>? OpenGate { get; set; }
 
     public bool IsActive => _active;
 
@@ -92,11 +99,22 @@ public sealed class SwitcherInputMachine
     /// <summary>Arayüz geçiş penceresini kendisi kapattığında (fare tıklaması vb.) çağrılır.</summary>
     public void Reset()
     {
-        _active = false;
-        _swallowedDown.Clear();
+        lock (_gate)
+        {
+            _active = false;
+            _swallowedDown.Clear();
+        }
     }
 
     public InputResult Handle(KeyEvent e)
+    {
+        lock (_gate)
+        {
+            return HandleCore(e);
+        }
+    }
+
+    private InputResult HandleCore(KeyEvent e)
     {
         if (TrackModifier(e, out var modifierResult)) return modifierResult;
 
@@ -115,6 +133,8 @@ public sealed class SwitcherInputMachine
             var isSameApp = SameAppVirtualKey != 0 && e.VirtualKey == SameAppVirtualKey;
             if ((isTab || isSameApp) && AltDown && !CtrlDown && !WinDown)
             {
+                if (!GateAllowsOpen()) return InputResult.Pass;
+
                 _active = true;
                 _menuSuppressPending = true;
                 _swallowedDown.Add(e.VirtualKey);
@@ -124,6 +144,14 @@ public sealed class SwitcherInputMachine
         }
 
         return HandleActiveKey(e.VirtualKey);
+    }
+
+    private bool GateAllowsOpen()
+    {
+        var gate = OpenGate;
+        if (gate == null) return true;
+        try { return gate(); }
+        catch { return true; }
     }
 
     private InputResult HandleActiveKey(int vk)

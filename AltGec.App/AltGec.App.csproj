@@ -22,4 +22,7 @@
     <ProjectReference Include="..\AltGec.Core\AltGec.Core.csproj" />
   </ItemGroup>
 
+  <PropertyGroup Condition="Exists('$(MSBuildProjectDirectory)\..\..\ikonlar\alt-gec.ico')">
+    <ApplicationIcon>$(MSBuildProjectDirectory)\..\..\ikonlar\alt-gec.ico</ApplicationIcon>
+  </PropertyGroup>
 </Project>

@@ -46,13 +46,19 @@ public sealed class WindowService
     {
         if (hWnd == IntPtr.Zero) return null;
 
+        // Alt-Tab kuralı (WindowFilter.ShouldList) görünmez veya başlıksız pencereleri zaten eler;
+        // bunlar için süreç adı/sınıf/monitör sorgularına hiç girme (yüzlerce pencere var, çoğu görünmez).
         var isVisible = NativeMethods.IsWindowVisible(hWnd);
+        if (!isVisible) return null;
+
+        var titleLength = NativeMethods.GetWindowTextLength(hWnd);
+        if (titleLength <= 0) return null;
+
         var isMinimized = NativeMethods.IsIconic(hWnd);
 
         NativeMethods.DwmGetWindowAttribute(hWnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int));
         var isCloaked = cloaked != 0;
 
-        var titleLength = NativeMethods.GetWindowTextLength(hWnd);
         var titleSb = new StringBuilder(titleLength + 1);
         NativeMethods.GetWindowText(hWnd, titleSb, titleSb.Capacity);
         var title = titleSb.ToString();
@@ -99,17 +105,16 @@ public sealed class WindowService
 
         try
         {
-            using var proc = Process.GetProcessById(pid);
-            var name = proc.ProcessName;
+            // Süreç tablosunu taramadan (Process.GetProcessById) tek sorguyla exe yolu ve adı.
+            var path = ProcessNative.GetImagePath(pid);
+            var name = string.IsNullOrEmpty(path) ? string.Empty : Path.GetFileNameWithoutExtension(path);
+            if (_pidProcessNameCache.Count > 4096)
+            {
+                _pidProcessNameCache.Clear();
+                _pidExePathCache.Clear();
+            }
             _pidProcessNameCache[pid] = name;
-            try
-            {
-                _pidExePathCache[pid] = proc.MainModule?.FileName;
-            }
-            catch
-            {
-                _pidExePathCache[pid] = null;
-            }
+            _pidExePathCache[pid] = path;
             return name;
         }
         catch
@@ -125,6 +130,35 @@ public sealed class WindowService
         return (int)(hMonitor.ToInt64() & 0x7FFFFFFF);
     }
 
+    /// <summary>Simgeyi arka planda önceden çıkarıp önbelleğe koyar; geçiş penceresi açılırken beklenmez.</summary>
+    public void WarmIcon(IntPtr hWnd)
+    {
+        try
+        {
+            var info = TryGetWindowInfo(hWnd);
+            if (info != null) GetWindowIcon(info);
+        }
+        catch
+        {
+            // ısıtma en iyi çaba işidir
+        }
+    }
+
+    public void WarmAllIcons(SwitcherOptions options)
+    {
+        try
+        {
+            foreach (var w in EnumerateWindows(options))
+            {
+                GetWindowIcon(w);
+            }
+        }
+        catch
+        {
+            // ısıtma en iyi çaba işidir
+        }
+    }
+
     public ImageSource? GetWindowIcon(WindowInfo window)
     {
         var cacheKey = $"{window.ProcessName}_{window.ProcessId}_{window.Handle}";
@@ -134,6 +168,7 @@ public sealed class WindowService
         }
 
         var icon = ExtractIcon(window);
+        if (_iconCache.Count > 1024) _iconCache.Clear(); // her yeni pencere yeni anahtar üretir; sınırsız büyümesin
         _iconCache[cacheKey] = icon;
         return icon;
     }
@@ -143,14 +178,14 @@ public sealed class WindowService
         var hWnd = (IntPtr)window.Handle;
 
         // 1. WM_GETICON ile pencerenin kendi simgesi
-        var hIcon = NativeMethods.SendMessage(hWnd, NativeMethods.WM_GETICON, NativeMethods.ICON_BIG, IntPtr.Zero);
+        var hIcon = ProcessNative.SendMessageSafe(hWnd, NativeMethods.WM_GETICON, NativeMethods.ICON_BIG, IntPtr.Zero);
         if (hIcon == IntPtr.Zero)
         {
-            hIcon = NativeMethods.SendMessage(hWnd, NativeMethods.WM_GETICON, NativeMethods.ICON_SMALL2, IntPtr.Zero);
+            hIcon = ProcessNative.SendMessageSafe(hWnd, NativeMethods.WM_GETICON, NativeMethods.ICON_SMALL2, IntPtr.Zero);
         }
         if (hIcon == IntPtr.Zero)
         {
-            hIcon = NativeMethods.SendMessage(hWnd, NativeMethods.WM_GETICON, NativeMethods.ICON_SMALL, IntPtr.Zero);
+            hIcon = ProcessNative.SendMessageSafe(hWnd, NativeMethods.WM_GETICON, NativeMethods.ICON_SMALL, IntPtr.Zero);
         }
 
         // 2. Class Long simgesi

@@ -227,4 +227,31 @@ public class SwitcherInputMachineTests
         Assert.Equal(SwitcherAction.Open, r.Action);
         Assert.True(r.Reverse);
     }
+
+    [Fact]
+    public void OpenGate_false_ise_Alt_Tab_sisteme_gecer_ve_yutulmaz()
+    {
+        var m = new SwitcherInputMachine { OpenGate = () => false };
+        m.Handle(Dn(LMenu));
+
+        var r = m.Handle(Dn(Tab));
+        Assert.Equal(SwitcherAction.None, r.Action);
+        Assert.False(r.Swallow);
+        Assert.False(m.IsActive);
+
+        var up = m.Handle(Up(Tab));
+        Assert.False(up.Swallow);
+    }
+
+    [Fact]
+    public void OpenGate_true_veya_istisna_ise_normal_acilir()
+    {
+        var m = new SwitcherInputMachine { OpenGate = () => true };
+        m.Handle(Dn(LMenu));
+        Assert.Equal(SwitcherAction.Open, m.Handle(Dn(Tab)).Action);
+
+        var m2 = new SwitcherInputMachine { OpenGate = () => throw new InvalidOperationException() };
+        m2.Handle(Dn(LMenu));
+        Assert.Equal(SwitcherAction.Open, m2.Handle(Dn(Tab)).Action);
+    }
 }

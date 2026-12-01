@@ -77,6 +77,24 @@ public partial class SwitcherWindow : Window
         Deactivated += OnWindowDeactivated;
         KeyDown += OnWindowKeyDown;
         TextInput += OnWindowTextInput;
+
+        // HWND'yi şimdiden oluştur: ilk Alt+Tab'ta pencere/stil kurulumu gecikmesi olmasın.
+        new WindowInteropHelper(this).EnsureHandle();
+    }
+
+    /// <summary>
+    /// Kanca kipinde pencere odak çalmamalı (WS_EX_NOACTIVATE). Tepsiden elle açılınca ise klavye ile gezinebilmek için
+    /// etkinleşebilmeli; önceden NOACTIVATE hep açık kaldığı için Tab/oklar/Enter tepsiden açılışta çalışmıyordu.
+    /// </summary>
+    private void SetNoActivate(bool noActivate)
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        var exStyle = NativeMethods.GetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+        var updated = noActivate ? exStyle | NativeMethods.WS_EX_NOACTIVATE : exStyle & ~(long)NativeMethods.WS_EX_NOACTIVATE;
+        if (updated != exStyle)
+        {
+            NativeMethods.SetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)updated);
+        }
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -117,9 +135,11 @@ public partial class SwitcherWindow : Window
 
     public void ShowSession(SwitcherSession session, bool activateForKeyboard = false)
     {
+        if (_session != null) _session.Changed -= OnSessionChanged;
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _session.Changed += OnSessionChanged;
         _isClosingSession = false;
+        SetNoActivate(!activateForKeyboard);
 
         // 1. Hedef Monitörü Belirle (Fare imleci veya ön plan penceresine göre)
         NativeMethods.GetCursorPos(out var cursorPos);
@@ -286,9 +306,11 @@ public partial class SwitcherWindow : Window
         if (_session == null) return;
 
         // Arama sorgusu değiştiyse kartları yeniden yapılandır
+        var rebuilt = false;
         if (_cardModels.Count != _session.Visible.Count)
         {
             RebuildCardModels();
+            rebuilt = true;
         }
         else
         {
@@ -302,10 +324,14 @@ public partial class SwitcherWindow : Window
         UpdateSearchAndHeader();
         ScrollSelectedIntoView();
 
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        // Kart konumları yalnız liste yeniden kurulduğunda değişir; her Tab'ta tüm DWM küçük resimlerini güncellemek gereksiz.
+        if (rebuilt)
         {
-            UpdateAllThumbnails();
-        });
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+            {
+                UpdateAllThumbnails();
+            });
+        }
     }
 
     private void ScrollSelectedIntoView()
@@ -397,8 +423,12 @@ public partial class SwitcherWindow : Window
     {
         if (sender is FrameworkElement elem && elem.DataContext is WindowCardModel card)
         {
-            _placeholders.Remove(card.Window.Handle);
-            UnregisterThumbnail(card.Window.Handle);
+            // Liste yeniden kurulurken eski öğenin Unloaded'ı yenisinin Loaded'ından SONRA gelebilir; yalnız kendi kaydını sil.
+            if (_placeholders.TryGetValue(card.Window.Handle, out var current) && ReferenceEquals(current, elem))
+            {
+                _placeholders.Remove(card.Window.Handle);
+                UnregisterThumbnail(card.Window.Handle);
+            }
         }
     }
 

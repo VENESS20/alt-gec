@@ -12,6 +12,9 @@ public sealed class ForegroundTracker : IDisposable
     private IntPtr _hook;
     private bool _disposed;
 
+    /// <summary>Ön plan değiştiğinde (hook iş parçacığında) çağrılır; ağır işi kendisi arka plana almalıdır.</summary>
+    public Action<IntPtr>? Activated { get; set; }
+
     public ForegroundTracker(MruTracker mru, Dispatcher? dispatcher = null)
     {
         _mru = mru ?? throw new ArgumentNullException(nameof(mru));
@@ -35,6 +38,8 @@ public sealed class ForegroundTracker : IDisposable
     private void OnForegroundChanged(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
         if (hwnd == IntPtr.Zero) return;
+
+        try { Activated?.Invoke(hwnd); } catch { }
 
         // UI iş parçacığında MRU kaydı güncelle
         if (_dispatcher.CheckAccess())

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using AltGec.App.Interop;
 using AltGec.Core.Input;
 
@@ -13,6 +14,8 @@ public sealed class LowLevelKeyboardHook : IDisposable
     private readonly NativeMethods.HookProc _hookProc;
     private IntPtr _hookHandle;
     private bool _disposed;
+    private Thread? _thread;
+    private uint _threadId;
 
     public LowLevelKeyboardHook(SwitcherInputMachine machine, Action<InputResult> onAction)
     {
@@ -23,17 +26,47 @@ public sealed class LowLevelKeyboardHook : IDisposable
         InstallHook();
     }
 
+    // Kanca ayrı bir iş parçacığında çalışır: arayüz meşgulken (pencere kurulurken vb.) sistem klavye girişi gecikmez/takılmaz.
     private void InstallHook()
     {
-        using var curProcess = Process.GetCurrentProcess();
-        using var curModule = curProcess.MainModule;
-        var hMod = NativeMethods.GetModuleHandle(curModule?.ModuleName);
+        using var ready = new ManualResetEventSlim(false);
+        _thread = new Thread(() =>
+        {
+            try
+            {
+                _threadId = GetCurrentThreadId();
+                using var curProcess = Process.GetCurrentProcess();
+                using var curModule = curProcess.MainModule;
+                var hMod = NativeMethods.GetModuleHandle(curModule?.ModuleName);
+                _hookHandle = NativeMethods.SetWindowsHookEx(NativeMethods.WH_KEYBOARD_LL, _hookProc, hMod, 0);
+            }
+            catch
+            {
+                // kurulamazsa Alt+Tab sistemde kalır
+            }
+            finally
+            {
+                ready.Set();
+            }
 
-        _hookHandle = NativeMethods.SetWindowsHookEx(
-            NativeMethods.WH_KEYBOARD_LL,
-            _hookProc,
-            hMod,
-            0);
+            if (_hookHandle == IntPtr.Zero) return;
+
+            while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+            {
+                TranslateMessage(ref msg);
+                DispatchMessage(ref msg);
+            }
+
+            NativeMethods.UnhookWindowsHookEx(_hookHandle);
+            _hookHandle = IntPtr.Zero;
+        })
+        {
+            IsBackground = true,
+            Name = "AltGec.KeyboardHook"
+        };
+        _thread.SetApartmentState(ApartmentState.STA);
+        _thread.Start();
+        ready.Wait(2000);
     }
 
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -110,10 +143,37 @@ public sealed class LowLevelKeyboardHook : IDisposable
         if (_disposed) return;
         _disposed = true;
 
-        if (_hookHandle != IntPtr.Zero)
+        if (_threadId != 0)
         {
-            NativeMethods.UnhookWindowsHookEx(_hookHandle);
-            _hookHandle = IntPtr.Zero;
+            PostThreadMessage(_threadId, 0x0012 /* WM_QUIT */, IntPtr.Zero, IntPtr.Zero);
+            _thread?.Join(1000);
         }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG
+    {
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public int ptX;
+        public int ptY;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint min, uint max);
+
+    [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref MSG lpMsg);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessage(ref MSG lpMsg);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
 }

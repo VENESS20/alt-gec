@@ -15,6 +15,7 @@ namespace AltGec.App;
 public partial class App : Application
 {
     private Mutex? _instanceMutex;
+    private bool _ownsInstanceMutex;
     private SwitcherSettings? _settings;
     private MruTracker? _mru;
     private WindowService? _windowService;
@@ -38,6 +39,7 @@ public partial class App : Application
         // Tek çalışan kopya güvencesi (Single Instance Mutex)
         const string mutexName = "AltGec_SingleInstance_Mutex";
         _instanceMutex = new Mutex(true, mutexName, out var isNewInstance);
+        _ownsInstanceMutex = isNewInstance;
         if (!isNewInstance)
         {
             MessageBox.Show("AltGeç zaten arka planda çalışıyor. Sistem tepsisindeki simgeyi kontrol edin.", "AltGeç", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -52,6 +54,10 @@ public partial class App : Application
         _mru = new MruTracker(capacity: 512);
         _windowService = new WindowService();
         _foregroundTracker = new ForegroundTracker(_mru, Dispatcher);
+        var warmService = _windowService;
+        _foregroundTracker.Activated = hwnd => Task.Run(() => warmService.WarmIcon(hwnd));
+        var warmOptions = _settings.ToOptions(Environment.ProcessId);
+        Task.Run(() => warmService.WarmAllIcons(warmOptions));
 
         // İlk aktif pencereyi kaydet
         var currentForeground = Interop.NativeMethods.GetForegroundWindow();
@@ -63,7 +69,9 @@ public partial class App : Application
         // Giriş durum makinesini kur
         _inputMachine = new SwitcherInputMachine
         {
-            Enabled = !_isSafeMode && _settings.ReplaceSystemAltTab
+            Enabled = !_isSafeMode && _settings.ReplaceSystemAltTab,
+            // Tam ekran oyunda tuşu yutma: Windows'un kendi Alt+Tab'ı çalışsın
+            OpenGate = () => !(_settings?.DisableWhenFullscreen == true && FullscreenDetector.IsForegroundFullscreen())
         };
 
         // Geçiş penceresini oluştur
@@ -86,7 +94,7 @@ public partial class App : Application
             Interval = TimeSpan.FromSeconds(1)
         };
         _inactivityTimer.Tick += OnInactivityTick;
-        _inactivityTimer.Start();
+        // Zamanlayıcı yalnız geçiş penceresi açıkken çalışır (boşta saniyede bir uyanmasın).
 
         // Oturum kilitlenme/açılma izleyicisi
         SystemEvents.SessionSwitch += OnSessionSwitch;
@@ -185,6 +193,8 @@ public partial class App : Application
         if (windows.Count == 0) return false;
 
         var session = new SwitcherSession(windows, reverse);
+        _inactivitySeconds = 0;
+        _inactivityTimer?.Start();
         _switcherWindow.ShowSession(session, activateForKeyboard);
         return true;
     }
@@ -204,6 +214,7 @@ public partial class App : Application
         else
         {
             _inactivitySeconds = 0;
+            _inactivityTimer?.Stop();
         }
     }
 
@@ -261,8 +272,7 @@ public partial class App : Application
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         _inactivityTimer?.Stop();
         _switcherWindow?.Close();
-        _instanceMutex?.ReleaseMutex();
-        _instanceMutex?.Dispose();
+        ReleaseInstanceMutex();
         Shutdown();
     }
 
@@ -273,8 +283,32 @@ public partial class App : Application
         _foregroundTracker?.Dispose();
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         _inactivityTimer?.Stop();
-        _instanceMutex?.ReleaseMutex();
-        _instanceMutex?.Dispose();
+        ReleaseInstanceMutex();
         base.OnExit(e);
+    }
+
+    /// <summary>
+    /// Mutex'i yalnız sahibiysek bırakır ve bir kez serbest bırakır. (Önceden ikinci kopya ve çıkışta ReleaseMutex iki kez
+    /// çağrılıp ApplicationException/ObjectDisposedException fırlatıyordu.)
+    /// </summary>
+    private void ReleaseInstanceMutex()
+    {
+        var mutex = _instanceMutex;
+        _instanceMutex = null;
+        if (mutex == null) return;
+
+        try
+        {
+            if (_ownsInstanceMutex) mutex.ReleaseMutex();
+        }
+        catch
+        {
+            // çıkışta sessizce geç
+        }
+        finally
+        {
+            mutex.Dispose();
+            _ownsInstanceMutex = false;
+        }
     }
 }
