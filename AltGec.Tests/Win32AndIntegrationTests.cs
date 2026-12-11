@@ -206,4 +206,46 @@ public class Win32AndIntegrationTests
         Assert.Single(session.Visible);
         Assert.Equal(win1.Handle, session.Visible[0].Handle);
     }
+
+    [Fact]
+    public void WindowService_GetActiveMonitorIndex_ReturnsValidIndex()
+    {
+        var monIdx = WindowService.GetActiveMonitorIndex();
+        Assert.True(monIdx > 0, $"Beklenen pozitif monitör kimliği, alınan: {monIdx}");
+
+        var service = new WindowService();
+        var all = service.EnumerateWindows(new SwitcherOptions { AllMonitors = true, OwnProcessId = Environment.ProcessId });
+        var currentOnly = service.EnumerateWindows(new SwitcherOptions
+        {
+            AllMonitors = false,
+            CurrentMonitorIndex = monIdx,
+            OwnProcessId = Environment.ProcessId
+        });
+
+        Assert.All(currentOnly, w => Assert.Equal(monIdx, w.MonitorIndex));
+        Assert.True(currentOnly.Count <= all.Count);
+    }
+
+    [Fact]
+    public void LowLevelKeyboardHook_ConvertVkToChar_TranslatesLettersAndSpace()
+    {
+        var a = LowLevelKeyboardHook.ConvertVkToChar(0x41);
+        Assert.True(a.HasValue && char.IsLetter(a.Value), $"0x41 için harf beklendi, alınan: '{a}'");
+
+        var space = LowLevelKeyboardHook.ConvertVkToChar(VirtualKeys.Space);
+        Assert.Equal(' ', space);
+    }
+
+    [Fact]
+    public void LowLevelKeyboardHook_InstallAndImmediateDispose_CompletesCleanly()
+    {
+        var machine = new SwitcherInputMachine { Enabled = false };
+        var sw = Stopwatch.StartNew();
+        using (var hook = new LowLevelKeyboardHook(machine, _ => { }))
+        {
+            // hemen bırak
+        }
+        sw.Stop();
+        Assert.True(sw.ElapsedMilliseconds < 2000, $"Kanca kapatma çok uzun sürdü: {sw.ElapsedMilliseconds} ms");
+    }
 }

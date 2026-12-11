@@ -102,8 +102,11 @@ public partial class App : Application
         // Sistem tepsisi simgesini başlat
         _trayManager = new TrayIconManager(
             onShowSwitcher: () => ShowSwitcher(activateForKeyboard: true),
+            onToggleReplaceAltTab: OnToggleReplaceAltTab,
             onOpenSettings: OpenSettings,
-            onExit: ExitApp);
+            onExit: ExitApp,
+            replaceAltTabEnabled: _settings.ReplaceSystemAltTab,
+            isSafeMode: _isSafeMode);
     }
 
     private void OnHookAction(InputResult result)
@@ -151,7 +154,15 @@ public partial class App : Application
                 _switcherWindow?.CommitAndClose();
                 break;
             case SwitcherAction.Cancel:
-                _switcherWindow?.CancelOrClearSearch();
+                if (_switcherWindow?.CancelOrClearSearch() == true)
+                {
+                    // Esc yalnızca aramayı temizledi; Alt hâlâ basılıysa kanca durum makinesini aktif tut,
+                    // Alt bırakıldıysa pencereyi sahipsiz bırakma.
+                    if (_inputMachine != null && !_inputMachine.TryReactivate())
+                    {
+                        _switcherWindow.CancelAndClose();
+                    }
+                }
                 break;
             case SwitcherAction.CloseSelected:
                 _switcherWindow?.CloseSelected();
@@ -176,7 +187,8 @@ public partial class App : Application
         if (_settings == null || _windowService == null || _mru == null || _switcherWindow == null) return false;
 
         var ownPid = Environment.ProcessId;
-        var options = _settings.ToOptions(ownPid);
+        var currentMonitorIndex = _settings.AllMonitors ? 0 : WindowService.GetActiveMonitorIndex();
+        var options = _settings.ToOptions(ownPid, currentMonitorIndex);
 
         var windows = _windowService.EnumerateWindows(options, _mru);
 
@@ -184,10 +196,8 @@ public partial class App : Application
         {
             var foreground = Interop.NativeMethods.GetForegroundWindow();
             Interop.NativeMethods.GetWindowThreadProcessId(foreground, out var activePid);
-            if (activePid != 0)
-            {
-                windows = WindowFilter.SameProcess(windows, activePid);
-            }
+            if (activePid == 0) return false;
+            windows = WindowFilter.SameProcess(windows, activePid);
         }
 
         if (windows.Count == 0) return false;
@@ -220,12 +230,14 @@ public partial class App : Application
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
-        if (e.Reason == SessionSwitchReason.SessionLock)
+        if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock)
         {
-            Dispatcher.Invoke(() =>
+            // Kilit ekranında kaybolan tuş bırakma olaylarına karşı değiştiricileri hemen sıfırla
+            _inputMachine?.ResetAll();
+            Dispatcher.BeginInvoke(() =>
             {
                 _switcherWindow?.CancelAndClose();
-                _inputMachine?.Reset();
+                _inputMachine?.ResetAll();
             });
         }
     }
@@ -248,12 +260,37 @@ public partial class App : Application
     private void OnSettingsSaved(SwitcherSettings updated)
     {
         _settings = updated;
+        _switcherWindow?.UpdateSettings(_settings);
+        ApplyHookState();
+        _trayManager?.SetReplaceAltTabChecked(!_isSafeMode && _settings.ReplaceSystemAltTab);
+    }
+
+    private void OnToggleReplaceAltTab(bool enabled)
+    {
+        if (_isSafeMode || _settings == null) return;
+        _settings.ReplaceSystemAltTab = enabled;
+        try
+        {
+            _settings.Save(SwitcherSettings.DefaultPath);
+        }
+        catch
+        {
+            // yut
+        }
+        ApplyHookState();
+    }
+
+    private void ApplyHookState()
+    {
+        if (_settings == null) return;
+        var shouldHook = !_isSafeMode && _settings.ReplaceSystemAltTab;
         if (_inputMachine != null)
         {
-            _inputMachine.Enabled = !_isSafeMode && _settings.ReplaceSystemAltTab;
+            _inputMachine.Enabled = shouldHook;
+            if (!shouldHook) _inputMachine.ResetAll();
         }
 
-        if (!_isSafeMode && _settings.ReplaceSystemAltTab)
+        if (shouldHook)
         {
             _keyboardHook ??= new LowLevelKeyboardHook(_inputMachine!, OnHookAction);
         }

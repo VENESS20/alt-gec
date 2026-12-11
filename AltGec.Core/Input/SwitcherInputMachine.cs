@@ -106,6 +106,35 @@ public sealed class SwitcherInputMachine
         }
     }
 
+    /// <summary>
+    /// Oturum kilidi/açılışı gibi tuş bırakma olaylarının kaybolabileceği durumlarda tüm değiştirici durumlarını da sıfırlar.
+    /// </summary>
+    public void ResetAll()
+    {
+        lock (_gate)
+        {
+            _active = false;
+            _menuSuppressPending = false;
+            _swallowedDown.Clear();
+            _altL = _altR = _shiftL = _shiftR = _ctrlL = _ctrlR = _winL = _winR = false;
+        }
+    }
+
+    /// <summary>
+    /// Esc yalnızca arama metnini temizleyip geçiş penceresini açık bıraktığında, Alt hâlâ basılıysa durum makinesini
+    /// yeniden etkinleştirir. Alt bırakılmışsa false döner (arayüz pencereyi kapatmalıdır).
+    /// </summary>
+    public bool TryReactivate()
+    {
+        lock (_gate)
+        {
+            if (!Enabled || !AltDown) return false;
+            _active = true;
+            _menuSuppressPending = true;
+            return true;
+        }
+    }
+
     public InputResult Handle(KeyEvent e)
     {
         lock (_gate)
@@ -183,11 +212,16 @@ public sealed class SwitcherInputMachine
                 return Swallowed(SwitcherAction.None, vk);
         }
 
-        if (vk == VirtualKeys.Space || (vk >= 0x30 && vk <= 0x39) || (vk >= 0x41 && vk <= 0x5A))
-            return Swallowed(SwitcherAction.SearchChar, vk);
-
         if (SameAppVirtualKey != 0 && vk == SameAppVirtualKey)
             return Swallowed(ShiftDown ? SwitcherAction.Previous : SwitcherAction.Next, vk);
+
+        if (vk == VirtualKeys.Space ||
+            (vk >= 0x30 && vk <= 0x39) ||
+            (vk >= 0x41 && vk <= 0x5A) ||
+            (vk >= 0xBA && vk <= 0xC0) ||
+            (vk >= 0xDB && vk <= 0xDF) ||
+            vk == 0xE2)
+            return Swallowed(SwitcherAction.SearchChar, vk);
 
         return InputResult.Pass;
     }

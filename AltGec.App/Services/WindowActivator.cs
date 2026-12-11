@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using AltGec.App.Interop;
 
 namespace AltGec.App.Services;
@@ -9,6 +8,7 @@ public static class WindowActivator
     {
         if (hwnd == 0) return false;
         var target = (IntPtr)hwnd;
+        if (!NativeMethods.IsWindow(target)) return false;
 
         if (NativeMethods.IsIconic(target))
         {
@@ -16,18 +16,21 @@ public static class WindowActivator
         }
 
         // Windows SetForegroundWindow kısıtlamalarını aşmak için:
-        // 1. Sahte Alt tuşu darbesi verilir (sistem foreground lock zaman aşımını sıfırlar).
-        NativeMethods.keybd_event(NativeMethods.VK_MENU, 0, 0, UIntPtr.Zero);
-        NativeMethods.keybd_event(NativeMethods.VK_MENU, 0, NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
-
-        // 2. Thread input bağlama
+        // Mevcut ön plan penceresinin (ve farklıysa hedef pencerenin) girdi kuyruğuna kısa süreliğine bağlan.
         var currentThreadId = NativeMethods.GetCurrentThreadId();
+        var foregroundHwnd = NativeMethods.GetForegroundWindow();
+        var fgThreadId = foregroundHwnd != IntPtr.Zero ? NativeMethods.GetWindowThreadProcessId(foregroundHwnd, out _) : 0;
         var targetThreadId = NativeMethods.GetWindowThreadProcessId(target, out _);
 
-        var attached = false;
-        if (currentThreadId != targetThreadId && targetThreadId != 0)
+        var attachedFg = false;
+        var attachedTarget = false;
+        if (fgThreadId != 0 && fgThreadId != currentThreadId)
         {
-            attached = NativeMethods.AttachThreadInput(currentThreadId, targetThreadId, true);
+            attachedFg = NativeMethods.AttachThreadInput(currentThreadId, fgThreadId, true);
+        }
+        if (targetThreadId != 0 && targetThreadId != currentThreadId && targetThreadId != fgThreadId)
+        {
+            attachedTarget = NativeMethods.AttachThreadInput(currentThreadId, targetThreadId, true);
         }
 
         try
@@ -36,16 +39,24 @@ public static class WindowActivator
             var success = NativeMethods.SetForegroundWindow(target);
             if (!success)
             {
+                // Yedek: yapay Alt darbesiyle (kendi işaretçimizle, kancamızı tetiklemeden) foreground kilidini sıfırla.
+                NativeMethods.keybd_event(NativeMethods.VK_MENU, 0, 0, NativeMethods.AltGecSyntheticExtraInfo);
+                NativeMethods.keybd_event(NativeMethods.VK_MENU, 0, NativeMethods.KEYEVENTF_KEYUP, NativeMethods.AltGecSyntheticExtraInfo);
                 NativeMethods.ShowWindow(target, NativeMethods.SW_SHOW);
+                NativeMethods.BringWindowToTop(target);
                 success = NativeMethods.SetForegroundWindow(target);
             }
             return success;
         }
         finally
         {
-            if (attached)
+            if (attachedTarget)
             {
                 NativeMethods.AttachThreadInput(currentThreadId, targetThreadId, false);
+            }
+            if (attachedFg)
+            {
+                NativeMethods.AttachThreadInput(currentThreadId, fgThreadId, false);
             }
         }
     }
@@ -54,6 +65,7 @@ public static class WindowActivator
     {
         if (hwnd == 0) return;
         var target = (IntPtr)hwnd;
+        if (!NativeMethods.IsWindow(target)) return;
         // Nazikçe WM_CLOSE gönderilir (işlem öldürülmez).
         NativeMethods.PostMessage(target, NativeMethods.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
     }

@@ -50,8 +50,12 @@ public static class NativeMethods
     public const byte VK_MENU = 0x12; // Alt
     public const byte VK_SHIFT = 0x10;
     public const byte VK_CONTROL = 0x11;
+    public const byte VK_CAPITAL = 0x14;
     public const byte VK_NONAME = 0xFC;
     public const uint KEYEVENTF_KEYUP = 0x0002;
+
+    /// <summary>Kendi ürettiğimiz yapay tuş vuruşlarını kanca içinde tanıyıp yoksaymak için işaretçi.</summary>
+    public static readonly UIntPtr AltGecSyntheticExtraInfo = (UIntPtr)0x414C5447;
 
     public const uint SWP_NOSIZE = 0x0001;
     public const uint SWP_NOMOVE = 0x0002;
@@ -165,6 +169,32 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetKeyboardState(byte[] lpKeyState);
+
+    [DllImport("user32.dll")]
+    public static extern int ToUnicodeEx(
+        uint wVirtKey,
+        uint wScanCode,
+        byte[] lpKeyState,
+        [Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pwszBuff,
+        int cchBuff,
+        uint wFlags,
+        IntPtr dwhkl);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetKeyboardLayout(uint idThread);
+
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    public static extern short GetKeyState(int nVirtKey);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern uint MapVirtualKeyEx(uint uCode, uint uMapType, IntPtr dwhkl);
 
     [DllImport("user32.dll")]
     public static extern uint MapVirtualKey(uint uCode, uint uMapType);

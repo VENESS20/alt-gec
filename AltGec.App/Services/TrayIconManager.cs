@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using WinForms = System.Windows.Forms;
 using Drawing = System.Drawing;
 using Drawing2D = System.Drawing.Drawing2D;
@@ -8,36 +7,89 @@ namespace AltGec.App.Services;
 public sealed class TrayIconManager : IDisposable
 {
     private readonly WinForms.NotifyIcon _notifyIcon;
+    private readonly WinForms.ContextMenuStrip _contextMenu;
+    private readonly WinForms.ToolStripMenuItem _replaceAltTabItem;
+    private readonly Drawing.Font _boldFont;
     private readonly Action _onShowSwitcher;
+    private readonly Action<bool> _onToggleReplaceAltTab;
     private readonly Action _onOpenSettings;
     private readonly Action _onExit;
+    private readonly bool _isSafeMode;
     private bool _disposed;
 
-    public TrayIconManager(Action onShowSwitcher, Action onOpenSettings, Action onExit)
+    public TrayIconManager(
+        Action onShowSwitcher,
+        Action<bool> onToggleReplaceAltTab,
+        Action onOpenSettings,
+        Action onExit,
+        bool replaceAltTabEnabled = true,
+        bool isSafeMode = false)
     {
         _onShowSwitcher = onShowSwitcher ?? throw new ArgumentNullException(nameof(onShowSwitcher));
+        _onToggleReplaceAltTab = onToggleReplaceAltTab ?? throw new ArgumentNullException(nameof(onToggleReplaceAltTab));
         _onOpenSettings = onOpenSettings ?? throw new ArgumentNullException(nameof(onOpenSettings));
         _onExit = onExit ?? throw new ArgumentNullException(nameof(onExit));
+        _isSafeMode = isSafeMode;
 
         _notifyIcon = new WinForms.NotifyIcon
         {
-            Text = "AltGeç - Hızlı Pencere Değiştirici",
             Visible = true,
             Icon = CreateAppIcon()
         };
 
-        var contextMenu = new WinForms.ContextMenuStrip();
+        _contextMenu = new WinForms.ContextMenuStrip();
         var showItem = new WinForms.ToolStripMenuItem("Geçişi Aç", null, (_, _) => _onShowSwitcher());
-        showItem.Font = new Drawing.Font(showItem.Font, Drawing.FontStyle.Bold);
+        _boldFont = new Drawing.Font(showItem.Font, Drawing.FontStyle.Bold);
+        showItem.Font = _boldFont;
 
-        contextMenu.Items.Add(showItem);
-        contextMenu.Items.Add(new WinForms.ToolStripSeparator());
-        contextMenu.Items.Add(new WinForms.ToolStripMenuItem("Ayarlar...", null, (_, _) => _onOpenSettings()));
-        contextMenu.Items.Add(new WinForms.ToolStripSeparator());
-        contextMenu.Items.Add(new WinForms.ToolStripMenuItem("Çıkış", null, (_, _) => _onExit()));
+        _replaceAltTabItem = new WinForms.ToolStripMenuItem(
+            _isSafeMode ? "Alt+Tab'ı devral (Güvenli Kip)" : "Alt+Tab'ı devral")
+        {
+            CheckOnClick = !_isSafeMode,
+            Enabled = !_isSafeMode,
+            Checked = !_isSafeMode && replaceAltTabEnabled
+        };
+        _replaceAltTabItem.Click += (_, _) =>
+        {
+            if (!_isSafeMode)
+            {
+                UpdateStatusText(_replaceAltTabItem.Checked);
+                _onToggleReplaceAltTab(_replaceAltTabItem.Checked);
+            }
+        };
 
-        _notifyIcon.ContextMenuStrip = contextMenu;
+        _contextMenu.Items.Add(showItem);
+        _contextMenu.Items.Add(_replaceAltTabItem);
+        _contextMenu.Items.Add(new WinForms.ToolStripSeparator());
+        _contextMenu.Items.Add(new WinForms.ToolStripMenuItem("Ayarlar...", null, (_, _) => _onOpenSettings()));
+        _contextMenu.Items.Add(new WinForms.ToolStripSeparator());
+        _contextMenu.Items.Add(new WinForms.ToolStripMenuItem("Çıkış", null, (_, _) => _onExit()));
+
+        _notifyIcon.ContextMenuStrip = _contextMenu;
         _notifyIcon.DoubleClick += (_, _) => _onShowSwitcher();
+        UpdateStatusText(!_isSafeMode && replaceAltTabEnabled);
+    }
+
+    public void SetReplaceAltTabChecked(bool enabled)
+    {
+        if (_disposed) return;
+        var effective = !_isSafeMode && enabled;
+        _replaceAltTabItem.Checked = effective;
+        UpdateStatusText(effective);
+    }
+
+    private void UpdateStatusText(bool active)
+    {
+        if (_isSafeMode)
+        {
+            _notifyIcon.Text = "AltGeç (Güvenli Kip - Kanca Kapalı)";
+        }
+        else
+        {
+            _notifyIcon.Text = active
+                ? "AltGeç - Etkin (Alt+Tab Devralındı)"
+                : "AltGeç - Duraklatıldı";
+        }
     }
 
     private static Drawing.Icon CreateAppIcon()
@@ -60,9 +112,15 @@ public sealed class TrayIconManager : IDisposable
         }
 
         var hIcon = bmp.GetHicon();
-        var icon = (Drawing.Icon)Drawing.Icon.FromHandle(hIcon).Clone();
-        Interop.NativeMethods.DestroyIcon(hIcon);
-        return icon;
+        try
+        {
+            using var temp = Drawing.Icon.FromHandle(hIcon);
+            return (Drawing.Icon)temp.Clone();
+        }
+        finally
+        {
+            Interop.NativeMethods.DestroyIcon(hIcon);
+        }
     }
 
     public void Dispose()
@@ -70,6 +128,9 @@ public sealed class TrayIconManager : IDisposable
         if (_disposed) return;
         _disposed = true;
         _notifyIcon.Visible = false;
+        _notifyIcon.ContextMenuStrip = null;
+        _contextMenu.Dispose();
+        _boldFont.Dispose();
         _notifyIcon.Icon?.Dispose();
         _notifyIcon.Dispose();
     }

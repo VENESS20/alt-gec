@@ -123,11 +123,46 @@ public sealed class WindowService
         }
     }
 
-    private int GetMonitorIndex(IntPtr hWnd)
+    private static int GetMonitorIndex(IntPtr hWnd)
     {
         var hMonitor = NativeMethods.MonitorFromWindow(hWnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
-        // Basit monitör indeksleme
-        return (int)(hMonitor.ToInt64() & 0x7FFFFFFF);
+        return EncodeMonitorHandle(hMonitor);
+    }
+
+    /// <summary>
+    /// Etkin monitörün (ön plandaki uygulama penceresi veya fare imleci) <see cref="WindowInfo.MonitorIndex"/> ile
+    /// uyumlu kimliğini döndürür. <see cref="SwitcherOptions.AllMonitors"/> false iken kullanılır.
+    /// </summary>
+    public static int GetActiveMonitorIndex()
+    {
+        var foregroundHwnd = NativeMethods.GetForegroundWindow();
+        var hMonitor = IntPtr.Zero;
+
+        if (foregroundHwnd != IntPtr.Zero && !IsShellWindow(foregroundHwnd))
+        {
+            hMonitor = NativeMethods.MonitorFromWindow(foregroundHwnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        }
+
+        if (hMonitor == IntPtr.Zero)
+        {
+            NativeMethods.GetCursorPos(out var cursorPos);
+            hMonitor = NativeMethods.MonitorFromPoint(cursorPos, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        }
+
+        return EncodeMonitorHandle(hMonitor);
+    }
+
+    private static int EncodeMonitorHandle(IntPtr hMonitor) => (int)(hMonitor.ToInt64() & 0x7FFFFFFF);
+
+    private static bool IsShellWindow(IntPtr hWnd)
+    {
+        var classSb = new StringBuilder(256);
+        NativeMethods.GetClassName(hWnd, classSb, 256);
+        var cls = classSb.ToString();
+        return string.Equals(cls, "Progman", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(cls, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(cls, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(cls, "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Simgeyi arka planda önceden çıkarıp önbelleğe koyar; geçiş penceresi açılırken beklenmez.</summary>
@@ -224,9 +259,11 @@ public sealed class WindowService
                 return exeIcon;
             }
 
+            IntPtr largeIcon = IntPtr.Zero;
+            IntPtr smallIcon = IntPtr.Zero;
             try
             {
-                var count = NativeMethods.ExtractIconEx(exePath, 0, out var largeIcon, out var smallIcon, 1);
+                _ = NativeMethods.ExtractIconEx(exePath, 0, out largeIcon, out smallIcon, 1);
                 var chosen = largeIcon != IntPtr.Zero ? largeIcon : smallIcon;
                 if (chosen != IntPtr.Zero)
                 {
@@ -236,9 +273,6 @@ public sealed class WindowService
                         BitmapSizeOptions.FromEmptyOptions());
                     src.Freeze();
 
-                    if (largeIcon != IntPtr.Zero) NativeMethods.DestroyIcon(largeIcon);
-                    if (smallIcon != IntPtr.Zero && smallIcon != largeIcon) NativeMethods.DestroyIcon(smallIcon);
-
                     _iconCache[key] = src;
                     return src;
                 }
@@ -246,6 +280,11 @@ public sealed class WindowService
             catch
             {
                 // yut
+            }
+            finally
+            {
+                if (largeIcon != IntPtr.Zero) NativeMethods.DestroyIcon(largeIcon);
+                if (smallIcon != IntPtr.Zero && smallIcon != largeIcon) NativeMethods.DestroyIcon(smallIcon);
             }
         }
 

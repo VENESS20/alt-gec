@@ -35,6 +35,8 @@ public sealed class LowLevelKeyboardHook : IDisposable
             try
             {
                 _threadId = GetCurrentThreadId();
+                // İş parçacığının ileti kuyruğunu hazır et: Dispose() erken çağrılırsa PostThreadMessage(WM_QUIT) kaybolmasın.
+                PeekMessage(out _, IntPtr.Zero, 0, 0, PmNoRemove);
                 using var curProcess = Process.GetCurrentProcess();
                 using var curModule = curProcess.MainModule;
                 var hMod = NativeMethods.GetModuleHandle(curModule?.ModuleName);
@@ -75,17 +77,28 @@ public sealed class LowLevelKeyboardHook : IDisposable
         {
             try
             {
-                var kbd = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam);
-                var vk = kbd.vkCode;
-                var isDown = (wParam == (IntPtr)NativeMethods.WM_KEYDOWN || wParam == (IntPtr)NativeMethods.WM_SYSKEYDOWN);
+                var isDown = wParam == (IntPtr)NativeMethods.WM_KEYDOWN || wParam == (IntPtr)NativeMethods.WM_SYSKEYDOWN;
+                var isUp = wParam == (IntPtr)NativeMethods.WM_KEYUP || wParam == (IntPtr)NativeMethods.WM_SYSKEYUP;
+                if (!isDown && !isUp)
+                {
+                    return NativeMethods.CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+                }
 
+                var kbd = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam);
+                // Kendi enjekte ettiğimiz yapay tuş vuruşlarını yoksay
+                if (kbd.dwExtraInfo == NativeMethods.AltGecSyntheticExtraInfo)
+                {
+                    return NativeMethods.CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+                }
+
+                var vk = kbd.vkCode;
                 var result = _machine.Handle(new KeyEvent(vk, isDown));
 
                 // Alt bırakıldığında menü çubuğunun etkinleşmesini engellemek için sahte tuş darbesi
                 if (result.SuppressMenuActivation)
                 {
-                    NativeMethods.keybd_event(NativeMethods.VK_NONAME, 0, 0, UIntPtr.Zero);
-                    NativeMethods.keybd_event(NativeMethods.VK_NONAME, 0, NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
+                    NativeMethods.keybd_event(NativeMethods.VK_NONAME, 0, 0, NativeMethods.AltGecSyntheticExtraInfo);
+                    NativeMethods.keybd_event(NativeMethods.VK_NONAME, 0, NativeMethods.KEYEVENTF_KEYUP, NativeMethods.AltGecSyntheticExtraInfo);
                 }
 
                 if (result.Action != SwitcherAction.None)
@@ -120,13 +133,27 @@ public sealed class LowLevelKeyboardHook : IDisposable
     {
         try
         {
+            // Alt/Ctrl bayraklarını sıfır tut: Alt+Tab sırasında Alt basılıyken ToUnicodeEx aksi halde 0 döndürür.
             var keyState = new byte[256];
-            if (!NativeMethods.GetKeyboardState(keyState)) return null;
+            if ((NativeMethods.GetAsyncKeyState(NativeMethods.VK_SHIFT) & 0x8000) != 0)
+            {
+                keyState[NativeMethods.VK_SHIFT] = 0x80;
+            }
+            if ((NativeMethods.GetKeyState(NativeMethods.VK_CAPITAL) & 0x0001) != 0)
+            {
+                keyState[NativeMethods.VK_CAPITAL] = 0x01;
+            }
+
+            var fg = NativeMethods.GetForegroundWindow();
+            var fgThread = fg != IntPtr.Zero ? NativeMethods.GetWindowThreadProcessId(fg, out _) : 0;
+            var hkl = NativeMethods.GetKeyboardLayout(fgThread);
+            if (hkl == IntPtr.Zero) hkl = NativeMethods.GetKeyboardLayout(0);
 
             var sb = new StringBuilder(4);
-            var scanCode = NativeMethods.MapVirtualKey((uint)vk, 0);
-            var ret = NativeMethods.ToUnicode((uint)vk, scanCode, keyState, sb, sb.Capacity, 0);
-            if (ret > 0 && sb.Length > 0)
+            var scanCode = NativeMethods.MapVirtualKeyEx((uint)vk, 0, hkl);
+            // 0x04 = ölü tuş (dead key) durumunu bozma (Windows 10 1607+)
+            var ret = NativeMethods.ToUnicodeEx((uint)vk, scanCode, keyState, sb, sb.Capacity, 0x04, hkl);
+            if (ret > 0 && sb.Length > 0 && !char.IsControl(sb[0]))
             {
                 return sb[0];
             }
@@ -162,8 +189,14 @@ public sealed class LowLevelKeyboardHook : IDisposable
         public int ptY;
     }
 
+    private const uint PmNoRemove = 0x0000;
+
     [DllImport("user32.dll")]
     private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint min, uint max);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PeekMessage(out MSG lpMsg, IntPtr hWnd, uint min, uint max, uint wRemoveMsg);
 
     [DllImport("user32.dll")]
     private static extern bool TranslateMessage(ref MSG lpMsg);

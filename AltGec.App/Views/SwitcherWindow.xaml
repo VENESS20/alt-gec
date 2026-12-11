@@ -15,17 +15,30 @@
         WindowStartupLocation="Manual">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
-        
+
+        <!-- Tema fırçaları (ApplyTheme tarafından dinamik güncellenir) -->
+        <SolidColorBrush x:Key="RootBgBrush" Color="#E618181B" />
+        <SolidColorBrush x:Key="RootBorderBrush" Color="#3F3F46" />
+        <SolidColorBrush x:Key="CardBgBrush" Color="#252528" />
+        <SolidColorBrush x:Key="CardSelectedBgBrush" Color="#323238" />
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#3F3F46" />
+        <SolidColorBrush x:Key="CardSelectedBorderBrush" Color="#0078D4" />
+        <SolidColorBrush x:Key="ThumbnailBgBrush" Color="#18181B" />
+        <SolidColorBrush x:Key="SearchBgBrush" Color="#27272A" />
+        <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="SecondaryTextBrush" Color="#A1A1AA" />
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#71717A" />
+
         <Style x:Key="CardBorderStyle" TargetType="Border">
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Background" Value="#252528" />
-            <Setter Property="BorderBrush" Value="#3F3F46" />
+            <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1.5" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                    <Setter Property="BorderBrush" Value="#0078D4" />
-                    <Setter Property="Background" Value="#323238" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource CardSelectedBorderBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -33,8 +46,8 @@
 
     <Border x:Name="RootContainer"
             CornerRadius="14"
-            Background="#E618181B"
-            BorderBrush="#3F3F46"
+            Background="{DynamicResource RootBgBrush}"
+            BorderBrush="{DynamicResource RootBorderBrush}"
             BorderThickness="1.5"
             Padding="16"
             SnapsToDevicePixels="True">
@@ -55,16 +68,16 @@
                 </Grid.ColumnDefinitions>
                 
                 <StackPanel Orientation="Horizontal" Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="AltGeç" FontSize="14" FontWeight="SemiBold" Foreground="#A1A1AA" Margin="0,0,12,0" />
-                    <Border x:Name="SearchBoxBorder" CornerRadius="6" Background="#27272A" BorderBrush="#3F3F46" BorderThickness="1" Padding="8,4" Visibility="Collapsed">
+                    <TextBlock Text="AltGeç" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,12,0" />
+                    <Border x:Name="SearchBoxBorder" CornerRadius="6" Background="{DynamicResource SearchBgBrush}" BorderBrush="{DynamicResource RootBorderBrush}" BorderThickness="1" Padding="8,4" Visibility="Collapsed">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="🔍 " FontSize="12" Foreground="#71717A" />
-                            <TextBlock x:Name="SearchQueryText" FontSize="13" FontWeight="Medium" Foreground="#FAFAFA" />
+                            <TextBlock Text="🔍 " FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
+                            <TextBlock x:Name="SearchQueryText" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
 
-                <TextBlock Grid.Column="1" x:Name="WindowCountText" Text="0 pencere" FontSize="12" Foreground="#71717A" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" x:Name="WindowCountText" Text="0 pencere" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
             </Grid>
 
             <!-- Kartlar Izgarası / Kaydırma Alanı -->
@@ -116,7 +129,7 @@
                                                 x:Name="ThumbnailHostBorder"
                                                 Margin="6,6,6,2"
                                                 CornerRadius="5"
-                                                Background="#18181B"
+                                                Background="{DynamicResource ThumbnailBgBrush}"
                                                 ClipToBounds="True"
                                                 Loaded="OnThumbnailPlaceholderLoaded"
                                                 Unloaded="OnThumbnailPlaceholderUnloaded">
@@ -152,12 +165,12 @@
                                                 <TextBlock Text="{Binding Title}"
                                                            FontSize="12"
                                                            FontWeight="SemiBold"
-                                                           Foreground="#FFFFFF"
+                                                           Foreground="{DynamicResource PrimaryTextBrush}"
                                                            TextTrimming="CharacterEllipsis"
                                                            ToolTip="{Binding Title}" />
                                                 <TextBlock Text="{Binding ProcessName}"
                                                            FontSize="10"
-                                                           Foreground="#A1A1AA"
+                                                           Foreground="{DynamicResource SecondaryTextBrush}"
                                                            TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
 
@@ -168,9 +181,10 @@
                                                     Width="20"
                                                     Height="20"
                                                     FontSize="11"
-                                                    Foreground="#A1A1AA"
+                                                    Foreground="{DynamicResource SecondaryTextBrush}"
                                                     Background="Transparent"
                                                     BorderThickness="0"
+                                                    Focusable="False"
                                                     Cursor="Hand"
                                                     VerticalAlignment="Center"
                                                     HorizontalAlignment="Right"
@@ -203,8 +217,8 @@
                             Margin="0,40">
                         <StackPanel HorizontalAlignment="Center">
                             <TextBlock Text="🔍" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,8" Opacity="0.5" />
-                            <TextBlock Text="Eşleşen pencere bulunamadı" FontSize="14" FontWeight="SemiBold" Foreground="#A1A1AA" HorizontalAlignment="Center" />
-                            <TextBlock Text="Aramayı temizlemek için Backspace veya Esc tuşuna basın" FontSize="11" Foreground="#71717A" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                            <TextBlock Text="Eşleşen pencere bulunamadı" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Text="Aramayı temizlemek için Backspace veya Esc tuşuna basın" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -214,7 +228,7 @@
             <TextBlock Grid.Row="2"
                        Margin="0,10,0,0"
                        FontSize="11"
-                       Foreground="#71717A"
+                       Foreground="{DynamicResource MutedTextBrush}"
                        HorizontalAlignment="Center"
                        Text="Tab / Yön Tuşları: Gezin  •  Enter / Bırak: Seç  •  Del: Kapat  •  Esc: İptal  •  Yaz: Ara" />
         </Grid>

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Microsoft.Win32;
 using AltGec.App.Interop;
 using AltGec.App.Services;
 using AltGec.Core.Session;
@@ -59,11 +60,12 @@ public partial class SwitcherWindow : Window
     private SwitcherSession? _session;
     private GridLayoutResult? _layout;
     private readonly WindowService _windowService;
-    private readonly SwitcherSettings _settings;
+    private SwitcherSettings _settings;
     private readonly List<WindowCardModel> _cardModels = new();
     private readonly Dictionary<long, IntPtr> _thumbnails = new();
     private readonly Dictionary<long, FrameworkElement> _placeholders = new();
     private bool _isClosingSession;
+    private bool _activatedForKeyboard;
     private IntPtr _hwnd;
 
     public SwitcherWindow(WindowService windowService, SwitcherSettings settings)
@@ -72,14 +74,82 @@ public partial class SwitcherWindow : Window
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
 
         InitializeComponent();
+        ApplyTheme();
 
         SourceInitialized += OnSourceInitialized;
         Deactivated += OnWindowDeactivated;
         KeyDown += OnWindowKeyDown;
         TextInput += OnWindowTextInput;
+        CardScrollViewer.ScrollChanged += (_, _) => UpdateAllThumbnails();
 
         // HWND'yi şimdiden oluştur: ilk Alt+Tab'ta pencere/stil kurulumu gecikmesi olmasın.
         new WindowInteropHelper(this).EnsureHandle();
+    }
+
+    public void UpdateSettings(SwitcherSettings settings)
+    {
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        ApplyTheme();
+    }
+
+    public void ApplyTheme()
+    {
+        var useLight = ResolveIsLightTheme(_settings.Theme);
+        if (useLight)
+        {
+            SetBrush("RootBgBrush", 0xF0, 0xF4, 0xF4, 0xF5);
+            SetBrush("RootBorderBrush", 0xFF, 0xD4, 0xD4, 0xD8);
+            SetBrush("CardBgBrush", 0xFF, 0xFF, 0xFF, 0xFF);
+            SetBrush("CardSelectedBgBrush", 0xFF, 0xE6, 0xF2, 0xFB);
+            SetBrush("CardBorderBrush", 0xFF, 0xD4, 0xD4, 0xD8);
+            SetBrush("CardSelectedBorderBrush", 0xFF, 0x00, 0x78, 0xD4);
+            SetBrush("ThumbnailBgBrush", 0xFF, 0xE4, 0xE4, 0xE7);
+            SetBrush("SearchBgBrush", 0xFF, 0xFF, 0xFF, 0xFF);
+            SetBrush("PrimaryTextBrush", 0xFF, 0x18, 0x18, 0x1B);
+            SetBrush("SecondaryTextBrush", 0xFF, 0x52, 0x52, 0x5B);
+            SetBrush("MutedTextBrush", 0xFF, 0x71, 0x71, 0x7A);
+        }
+        else
+        {
+            SetBrush("RootBgBrush", 0xE6, 0x18, 0x18, 0x1B);
+            SetBrush("RootBorderBrush", 0xFF, 0x3F, 0x3F, 0x46);
+            SetBrush("CardBgBrush", 0xFF, 0x25, 0x25, 0x28);
+            SetBrush("CardSelectedBgBrush", 0xFF, 0x32, 0x32, 0x38);
+            SetBrush("CardBorderBrush", 0xFF, 0x3F, 0x3F, 0x46);
+            SetBrush("CardSelectedBorderBrush", 0xFF, 0x00, 0x78, 0xD4);
+            SetBrush("ThumbnailBgBrush", 0xFF, 0x18, 0x18, 0x1B);
+            SetBrush("SearchBgBrush", 0xFF, 0x27, 0x27, 0x2A);
+            SetBrush("PrimaryTextBrush", 0xFF, 0xFF, 0xFF, 0xFF);
+            SetBrush("SecondaryTextBrush", 0xFF, 0xA1, 0xA1, 0xAA);
+            SetBrush("MutedTextBrush", 0xFF, 0x71, 0x71, 0x7A);
+        }
+    }
+
+    private void SetBrush(string key, byte a, byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        brush.Freeze();
+        Resources[key] = brush;
+    }
+
+    private static bool ResolveIsLightTheme(string? theme)
+    {
+        if (string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase)) return false;
+
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", false);
+            if (key?.GetValue("AppsUseLightTheme") is int val)
+            {
+                return val != 0;
+            }
+        }
+        catch
+        {
+            // yut, koyu temaya dön
+        }
+        return false;
     }
 
     /// <summary>
@@ -126,8 +196,17 @@ public partial class SwitcherWindow : Window
     {
         if (_session?.Selected != null)
         {
-            WindowActivator.CloseWindow(_session.Selected.Handle);
-            _session.RemoveSelected();
+            CloseWindowAndRemove(_session.Selected.Handle);
+        }
+    }
+
+    private void CloseWindowAndRemove(long handle)
+    {
+        WindowActivator.CloseWindow(handle);
+        _session?.Remove(handle);
+        if (_session != null && _session.Count == 0 && string.IsNullOrEmpty(_session.Query))
+        {
+            CancelAndClose();
         }
     }
     public void SearchBackspace() => _session?.Backspace();
@@ -139,6 +218,8 @@ public partial class SwitcherWindow : Window
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _session.Changed += OnSessionChanged;
         _isClosingSession = false;
+        _activatedForKeyboard = activateForKeyboard;
+        ApplyTheme();
         SetNoActivate(!activateForKeyboard);
 
         // 1. Hedef Monitörü Belirle (Fare imleci veya ön plan penceresine göre)
@@ -305,9 +386,9 @@ public partial class SwitcherWindow : Window
     {
         if (_session == null) return;
 
-        // Arama sorgusu değiştiyse kartları yeniden yapılandır
+        // Liste içeriği veya sırası değiştiyse kartları yeniden yapılandır
         var rebuilt = false;
-        if (_cardModels.Count != _session.Visible.Count)
+        if (!CardsMatchSession())
         {
             RebuildCardModels();
             rebuilt = true;
@@ -332,6 +413,16 @@ public partial class SwitcherWindow : Window
                 UpdateAllThumbnails();
             });
         }
+    }
+
+    private bool CardsMatchSession()
+    {
+        if (_session == null || _cardModels.Count != _session.Visible.Count) return false;
+        for (var i = 0; i < _cardModels.Count; i++)
+        {
+            if (_cardModels[i].Window.Handle != _session.Visible[i].Handle) return false;
+        }
+        return true;
     }
 
     private void ScrollSelectedIntoView()
@@ -362,16 +453,19 @@ public partial class SwitcherWindow : Window
             : Visibility.Collapsed;
     }
 
-    public void CancelOrClearSearch()
+    /// <summary>
+    /// Arama metni varsa temizleyip pencereyi açık bırakır ve <c>true</c> döner; yoksa pencereyi kapatır ve <c>false</c> döner.
+    /// </summary>
+    public bool CancelOrClearSearch()
     {
         if (_session != null && !string.IsNullOrEmpty(_session.Query))
         {
             _session.SetQuery(string.Empty);
+            return true;
         }
-        else
-        {
-            CancelAndClose();
-        }
+
+        CancelAndClose();
+        return false;
     }
 
     public void CommitAndClose()
@@ -457,14 +551,35 @@ public partial class SwitcherWindow : Window
             var dpiX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
             var dpiY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
 
-            var destRect = new NativeMethods.RECT(
-                (int)Math.Round(point.X * dpiX),
-                (int)Math.Round(point.Y * dpiY),
-                (int)Math.Round((point.X + placeholder.ActualWidth) * dpiX),
-                (int)Math.Round((point.Y + placeholder.ActualHeight) * dpiY));
+            var destLeft = (int)Math.Round(point.X * dpiX);
+            var destTop = (int)Math.Round(point.Y * dpiY);
+            var destRight = (int)Math.Round((point.X + placeholder.ActualWidth) * dpiX);
+            var destBottom = (int)Math.Round((point.Y + placeholder.ActualHeight) * dpiY);
+
+            // ScrollViewer görünür alanı dışına taşan kartların DWM küçük resimlerini gizle (üst/alt çubuğa taşmasın)
+            var isClippedOut = false;
+            if (CardScrollViewer.IsLoaded && CardScrollViewer.ViewportHeight > 0)
+            {
+                var svPoint = CardScrollViewer.TransformToAncestor(this).Transform(new Point(0, 0));
+                var svTop = (int)Math.Round(svPoint.Y * dpiY);
+                var svBottom = (int)Math.Round((svPoint.Y + CardScrollViewer.ViewportHeight) * dpiY);
+                if (destBottom <= svTop || destTop >= svBottom)
+                {
+                    isClippedOut = true;
+                }
+                else
+                {
+                    destTop = Math.Max(destTop, svTop);
+                    destBottom = Math.Min(destBottom, svBottom);
+                    if (destBottom <= destTop) isClippedOut = true;
+                }
+            }
+
+            var destRect = new NativeMethods.RECT(destLeft, destTop, destRight, destBottom);
 
             if (!_thumbnails.TryGetValue(hwnd, out var thumbId))
             {
+                if (isClippedOut) return;
                 var hr = NativeMethods.DwmRegisterThumbnail(_hwnd, (IntPtr)hwnd, out thumbId);
                 if (hr != 0 || thumbId == IntPtr.Zero)
                 {
@@ -478,7 +593,7 @@ public partial class SwitcherWindow : Window
                 dwFlags = NativeMethods.DWM_TNP_RECTDESTINATION | NativeMethods.DWM_TNP_VISIBLE | NativeMethods.DWM_TNP_OPACITY,
                 rcDestination = destRect,
                 opacity = 255,
-                fVisible = true,
+                fVisible = !isClippedOut,
                 fSourceClientAreaOnly = false
             };
 
@@ -530,8 +645,7 @@ public partial class SwitcherWindow : Window
     {
         if (e.ChangedButton == MouseButton.Middle && sender is FrameworkElement elem && elem.DataContext is WindowCardModel card)
         {
-            WindowActivator.CloseWindow(card.Window.Handle);
-            _session?.Remove(card.Window.Handle);
+            CloseWindowAndRemove(card.Window.Handle);
             e.Handled = true;
         }
     }
@@ -550,8 +664,7 @@ public partial class SwitcherWindow : Window
         var card = GetCardFromMenuItem(sender);
         if (card != null)
         {
-            WindowActivator.CloseWindow(card.Window.Handle);
-            _session?.Remove(card.Window.Handle);
+            CloseWindowAndRemove(card.Window.Handle);
         }
     }
 
@@ -620,8 +733,8 @@ public partial class SwitcherWindow : Window
     {
         if (sender is Button btn && btn.DataContext is WindowCardModel card)
         {
-            WindowActivator.CloseWindow(card.Window.Handle);
-            _session?.Remove(card.Window.Handle);
+            CloseWindowAndRemove(card.Window.Handle);
+            e.Handled = true;
         }
     }
 
@@ -663,11 +776,7 @@ public partial class SwitcherWindow : Window
                 e.Handled = true;
                 break;
             case Key.Delete:
-                if (_session.Selected != null)
-                {
-                    WindowActivator.CloseWindow(_session.Selected.Handle);
-                    _session.RemoveSelected();
-                }
+                CloseSelected();
                 e.Handled = true;
                 break;
             case Key.Back:
@@ -690,10 +799,21 @@ public partial class SwitcherWindow : Window
 
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
-        // Yalnızca klavye odağı olan kitleme durumlarında pencere arkaya düşerse iptal et
-        if (IsActive && !_isClosingSession)
+        // Yalnızca tepsiden klavye odağıyla açılan durumlarda pencere odağı kaybedince iptal et
+        if (_activatedForKeyboard && IsVisible && !_isClosingSession)
         {
             CancelAndClose();
         }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        ClearThumbnails();
+        if (_session != null)
+        {
+            _session.Changed -= OnSessionChanged;
+            _session = null;
+        }
+        base.OnClosed(e);
     }
 }

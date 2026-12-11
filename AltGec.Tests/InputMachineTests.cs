@@ -254,4 +254,56 @@ public class SwitcherInputMachineTests
         m2.Handle(Dn(LMenu));
         Assert.Equal(SwitcherAction.Open, m2.Handle(Dn(Tab)).Action);
     }
+
+    [Fact]
+    public void ResetAll_takili_degistiricileri_temizler()
+    {
+        var m = new SwitcherInputMachine();
+        // Win+L oturum kilidi benzetimi: LWin basılır ama bırakma olayı kilit ekranında kaybolur
+        m.Handle(Dn(LWin));
+        m.ResetAll();
+
+        m.Handle(Dn(LMenu));
+        var open = m.Handle(Dn(Tab));
+        Assert.Equal(SwitcherAction.Open, open.Action);
+        Assert.True(m.IsActive);
+    }
+
+    [Fact]
+    public void TryReactivate_Alt_basiliyken_yeniden_etkinlestirir_birakilinca_false_doner()
+    {
+        var m = Opened();
+        var esc = m.Handle(Dn(Escape));
+        Assert.Equal(SwitcherAction.Cancel, esc.Action);
+        Assert.False(m.IsActive);
+
+        // Esc yalnızca aramayı temizlediyse ve Alt hâlâ basılıysa yeniden etkinleşir
+        Assert.True(m.TryReactivate());
+        Assert.True(m.IsActive);
+        Assert.Equal(SwitcherAction.Next, m.Handle(Dn(Tab)).Action);
+
+        var commit = m.Handle(Up(LMenu));
+        Assert.Equal(SwitcherAction.Commit, commit.Action);
+        Assert.True(commit.SuppressMenuActivation);
+
+        // Alt bırakıldıktan sonra TryReactivate false döner
+        Assert.False(m.TryReactivate());
+        Assert.False(m.IsActive);
+    }
+
+    [Fact]
+    public void Turkce_OEM_harf_tuslari_arama_karakteri_olarak_yutulur()
+    {
+        var m = Opened();
+        foreach (var vk in new[] { 0xBA, 0xBF, 0xDB, 0xDC, 0xDD, 0xDE })
+        {
+            var r = m.Handle(Dn(vk));
+            Assert.Equal(SwitcherAction.SearchChar, r.Action);
+            Assert.True(r.Swallow);
+            Assert.Equal(vk, r.VirtualKey);
+        }
+
+        // SameAppVirtualKey (varsayılan Oem3 = 0xC0) arama karakteri değil gezinme olarak kalır
+        Assert.Equal(SwitcherAction.Next, m.Handle(Dn(Oem3)).Action);
+    }
 }
