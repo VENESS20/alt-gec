@@ -5,172 +5,32 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="AltGeç Ayarları"
-        Width="540" Height="680"
+        Width="560" Height="740"
         WindowStartupLocation="CenterScreen"
-        Background="#18181B"
-        Foreground="#FAFAFA"
+        Style="{DynamicResource T.Pencere}"
         ResizeMode="NoResize"
         SnapsToDevicePixels="True">
-    <Window.Resources>
-        <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#FAFAFA" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Margin" Value="0,0,0,10" />
-            <Setter Property="Cursor" Value="Hand" />
-        </Style>
-
-        <Style TargetType="TextBlock" x:Key="SectionHeaderStyle">
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#60CDFF" />
-            <Setter Property="Margin" Value="0,16,0,8" />
-        </Style>
-
-        <!-- Koyu Tema ComboBox Öğe Stili -->
-        <Style TargetType="ComboBoxItem">
-            <Setter Property="Background" Value="#27272A" />
-            <Setter Property="Foreground" Value="#FAFAFA" />
-            <Setter Property="Padding" Value="8,6" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Style.Triggers>
-                <Trigger Property="IsHighlighted" Value="True">
-                    <Setter Property="Background" Value="#38383E" />
-                    <Setter Property="Foreground" Value="#60CDFF" />
-                </Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#0078D4" />
-                    <Setter Property="Foreground" Value="#FFFFFF" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- Koyu Tema ComboBox Şablonu -->
-        <Style x:Key="DarkComboBoxStyle" TargetType="ComboBox">
-            <Setter Property="Foreground" Value="#FAFAFA" />
-            <Setter Property="Background" Value="#27272A" />
-            <Setter Property="BorderBrush" Value="#3F3F46" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid x:Name="MainGrid" SnapsToDevicePixels="True">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition MinWidth="26" Width="26" />
-                            </Grid.ColumnDefinitions>
-
-                            <Popup x:Name="PART_Popup"
-                                   AllowsTransparency="True"
-                                   Grid.ColumnSpan="2"
-                                   Placement="Bottom"
-                                   IsOpen="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                   Focusable="False">
-                                <Border x:Name="DropDownBorder"
-                                        Background="#27272A"
-                                        BorderBrush="#3F3F46"
-                                        BorderThickness="1"
-                                        CornerRadius="6"
-                                        Margin="0,2,0,0"
-                                        Padding="2"
-                                        MinWidth="{Binding ActualWidth, ElementName=MainGrid}"
-                                        MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                                    <ScrollViewer SnapsToDevicePixels="True" Focusable="False">
-                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-
-                            <ToggleButton x:Name="ToggleButton"
-                                          Grid.ColumnSpan="2"
-                                          Focusable="False"
-                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                          ClickMode="Press">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="TemplateRoot"
-                                                Background="#27272A"
-                                                BorderBrush="#3F3F46"
-                                                BorderThickness="1"
-                                                CornerRadius="5"
-                                                SnapsToDevicePixels="True">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="24" />
-                                                </Grid.ColumnDefinitions>
-                                                <Path x:Name="Arrow"
-                                                      Grid.Column="1"
-                                                      HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"
-                                                      Fill="#A1A1AA"
-                                                      Data="M 0 0 L 4 4 L 8 0 Z" />
-                                            </Grid>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="TemplateRoot" Property="BorderBrush" Value="#60CDFF" />
-                                                <Setter TargetName="TemplateRoot" Property="Background" Value="#323238" />
-                                            </Trigger>
-                                            <Trigger Property="IsChecked" Value="True">
-                                                <Setter TargetName="TemplateRoot" Property="BorderBrush" Value="#0078D4" />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
-
-                            <ContentPresenter x:Name="ContentSite"
-                                              IsHitTestVisible="False"
-                                              Content="{TemplateBinding SelectionBoxItem}"
-                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                              Margin="10,0,26,0"
-                                              VerticalAlignment="Center"
-                                              HorizontalAlignment="Left" />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="HasItems" Value="False">
-                                <Setter TargetName="DropDownBorder" Property="MinHeight" Value="60" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
-
-    <Grid Margin="24">
+    <Grid Margin="20,8,14,18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Başlık -->
-        <Grid Grid.Row="0" Margin="0,0,0,16">
-            <StackPanel>
-                <TextBlock Text="⚙ AltGeç Ayarları" FontSize="20" FontWeight="Bold" Foreground="#FAFAFA" />
-                <TextBlock Text="Pencere geçişi, kısayollar ve filtreleme seçeneklerini yapılandırın." FontSize="12" Foreground="#A1A1AA" Margin="0,4,0,0" />
-            </StackPanel>
-        </Grid>
-
         <!-- Ayarlar İçeriği (Kaydırılabilir) -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16">
             <StackPanel Margin="0,0,8,0">
                 <!-- 1. Genel Davranış -->
-                <TextBlock Text="Genel Davranış" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,8" />
-                <CheckBox x:Name="ChkReplaceAltTab" Content="Sistemin varsayılan Alt+Tab kısayolunu devral" />
-                <CheckBox x:Name="ChkStartWithWindows" Content="Windows açılışında otomatik başlat" />
-                <CheckBox x:Name="ChkDisableWhenFullscreen" Content="Tam ekran oyun/uygulamalarda AltGeç'i devre dışı bırak" />
+                <TextBlock Text="Genel davranış" Style="{DynamicResource T.BolumBaslik}" />
+                <CheckBox x:Name="ChkReplaceAltTab" Margin="0,0,0,10" Content="Sistemin varsayılan Alt+Tab kısayolunu devral" />
+                <CheckBox x:Name="ChkStartWithWindows" Margin="0,0,0,10" Content="Windows açılışında otomatik başlat" />
+                <CheckBox x:Name="ChkDisableWhenFullscreen" Margin="0,0,0,10" Content="Tam ekran oyun/uygulamalarda AltGeç'i devre dışı bırak" />
 
                 <!-- 2. Pencere Görünümü ve Filtreleme -->
-                <TextBlock Text="Pencereler ve Görünüm" Style="{StaticResource SectionHeaderStyle}" />
-                <CheckBox x:Name="ChkIncludeMinimized" Content="Küçültülmüş (simge durumundaki) pencereleri dahil et" />
-                <CheckBox x:Name="ChkAllMonitors" Content="Tüm monitörlerdeki pencereleri tek listede göster" />
-                <CheckBox x:Name="ChkShowThumbnails" Content="Canlı DWM küçük resimleri (önizleme) göster" />
+                <TextBlock Text="Pencereler ve görünüm" Style="{DynamicResource T.BolumBaslik}" />
+                <CheckBox x:Name="ChkIncludeMinimized" Margin="0,0,0,10" Content="Küçültülmüş (simge durumundaki) pencereleri dahil et" />
+                <CheckBox x:Name="ChkAllMonitors" Margin="0,0,0,10" Content="Tüm monitörlerdeki pencereleri tek listede göster" />
+                <CheckBox x:Name="ChkShowThumbnails" Margin="0,0,0,10" Content="Pencerelerin canlı önizlemesini göster" />
 
                 <!-- Tema Seçimi -->
                 <Grid Margin="0,6,0,10">
@@ -178,21 +38,21 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Görünüm Teması:" VerticalAlignment="Center" FontSize="13" Foreground="#FAFAFA" Margin="0,0,16,0" />
+                    <TextBlock Text="Tema:" VerticalAlignment="Center" Margin="0,0,16,0" />
                     <ComboBox Grid.Column="1"
                               x:Name="CmbTheme"
                               Width="180"
                               HorizontalAlignment="Left"
-                              Style="{StaticResource DarkComboBoxStyle}">
-                        <ComboBoxItem Content="Koyu (Dark)" Tag="dark" />
-                        <ComboBoxItem Content="Açık (Light)" Tag="light" />
-                        <ComboBoxItem Content="Sistem (Windows)" Tag="system" />
+                             >
+                        <ComboBoxItem Content="Koyu" Tag="dark" />
+                        <ComboBoxItem Content="Açık" Tag="light" />
+                        <ComboBoxItem Content="Windows'a uy" Tag="system" />
                     </ComboBox>
                 </Grid>
 
                 <!-- 3. Dışlanan Uygulamalar -->
-                <TextBlock Text="Dışlanan Uygulamalar (Kara Liste)" Style="{StaticResource SectionHeaderStyle}" />
-                <TextBlock Text="Bu listedeki işlemler AltGeç pencere listesinde asla gösterilmez." FontSize="11" Foreground="#A1A1AA" Margin="0,0,0,8" />
+                <TextBlock Text="Gösterilmeyen uygulamalar" Style="{DynamicResource T.BolumBaslik}" />
+                <TextBlock Text="Bu listedekiler geçiş ekranında hiç görünmez." Style="{DynamicResource T.Aciklama}" Margin="0,0,0,8" />
 
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
@@ -200,41 +60,22 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBox x:Name="TxtNewExcluded"
-                             Height="32"
-                             FontSize="13"
-                             Background="#27272A"
-                             Foreground="#FAFAFA"
-                             BorderBrush="#3F3F46"
-                             Padding="8,5"
                              VerticalContentAlignment="Center"
                              KeyDown="TxtNewExcluded_KeyDown" />
                     <Button Grid.Column="1"
                             Content="Ekle"
                             Width="70"
-                            Height="32"
                             Margin="8,0,0,0"
-                            Background="#3F3F46"
-                            Foreground="#FAFAFA"
-                            BorderThickness="0"
-                            Cursor="Hand"
                             Click="BtnAddExcluded_Click" />
                 </Grid>
 
-                <Button Content="📋 Çalışan uygulamalardan seç..."
+                <Button Content="Çalışanlardan seç…"
                         HorizontalAlignment="Left"
-                        Padding="12,6"
                         Margin="0,0,0,8"
-                        Background="#27272A"
-                        Foreground="#60CDFF"
-                        BorderBrush="#3F3F46"
-                        Cursor="Hand"
                         Click="BtnPickRunningProcess_Click" />
 
                 <ListBox x:Name="LstExcludedProcesses"
-                         Height="120"
-                         Background="#202023"
-                         BorderBrush="#3F3F46"
-                         Foreground="#FAFAFA">
+                         Height="120">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Grid Margin="0,2">
@@ -242,15 +83,9 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding}" VerticalAlignment="Center" FontSize="12" />
+                                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
                                 <Button Grid.Column="1"
-                                        Content="✕ Kaldır"
-                                        FontSize="11"
-                                        Padding="6,2"
-                                        Background="Transparent"
-                                        Foreground="#EF4444"
-                                        BorderThickness="0"
-                                        Cursor="Hand"
+                                        Content="Kaldır" Style="{DynamicResource T.Sade}" Padding="8,2"
                                         Click="BtnRemoveExcluded_Click" />
                             </Grid>
                         </DataTemplate>
@@ -261,31 +96,15 @@
 
         <!-- Alt Butonlar -->
         <Grid Grid.Row="2" Margin="0,8,0,0">
-            <Button Content="Varsayılanlar"
+            <Button Content="Varsayılanlar" Style="{DynamicResource T.Sade}"
                     HorizontalAlignment="Left"
-                    Padding="14,8"
-                    Background="Transparent"
-                    Foreground="#A1A1AA"
-                    BorderBrush="#3F3F46"
-                    Cursor="Hand"
                     Click="BtnResetDefaults_Click" />
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="İptal"
-                        Padding="18,8"
+                <Button Content="İptal" MinWidth="90"
                         Margin="0,0,8,0"
-                        Background="#27272A"
-                        Foreground="#FAFAFA"
-                        BorderBrush="#3F3F46"
-                        Cursor="Hand"
                         Click="BtnCancel_Click" />
-                <Button Content="Kaydet"
-                        Padding="22,8"
-                        Background="#0078D4"
-                        Foreground="#FFFFFF"
-                        FontWeight="SemiBold"
-                        BorderThickness="0"
-                        Cursor="Hand"
+                <Button Content="Kaydet" MinWidth="100" Style="{DynamicResource T.Birincil}"
                         Click="BtnSave_Click" />
             </StackPanel>
         </Grid>

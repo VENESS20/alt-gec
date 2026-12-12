@@ -14,41 +14,27 @@
         SizeToContent="Manual"
         WindowStartupLocation="Manual">
     <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVis" />
-
-        <!-- Tema fırçaları (ApplyTheme tarafından dinamik güncellenir) -->
-        <SolidColorBrush x:Key="RootBgBrush" Color="#E618181B" />
-        <SolidColorBrush x:Key="RootBorderBrush" Color="#3F3F46" />
-        <SolidColorBrush x:Key="CardBgBrush" Color="#252528" />
-        <SolidColorBrush x:Key="CardSelectedBgBrush" Color="#323238" />
-        <SolidColorBrush x:Key="CardBorderBrush" Color="#3F3F46" />
-        <SolidColorBrush x:Key="CardSelectedBorderBrush" Color="#0078D4" />
-        <SolidColorBrush x:Key="ThumbnailBgBrush" Color="#18181B" />
-        <SolidColorBrush x:Key="SearchBgBrush" Color="#27272A" />
-        <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="SecondaryTextBrush" Color="#A1A1AA" />
-        <SolidColorBrush x:Key="MutedTextBrush" Color="#71717A" />
-
         <Style x:Key="CardBorderStyle" TargetType="Border">
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="{DynamicResource T.Yuzey}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="2.5" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource CardSelectedBorderBrush}" />
-                    <Setter Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
+                    <Setter Property="BorderBrush" Value="{Binding Accent}" />
+                    <Setter Property="Background" Value="{Binding AccentFill}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
     </Window.Resources>
 
+    <Grid TextElement.FontFamily="{DynamicResource T.YaziTipi}" TextElement.Foreground="{DynamicResource T.Yazi}">
+    <Border CornerRadius="18" Background="{DynamicResource T.Zemin}" Opacity="0.95" />
     <Border x:Name="RootContainer"
-            CornerRadius="14"
-            Background="{DynamicResource RootBgBrush}"
-            BorderBrush="{DynamicResource RootBorderBrush}"
-            BorderThickness="1.5"
+            CornerRadius="18"
+            BorderBrush="{DynamicResource T.Cizgi}"
+            BorderThickness="1"
             Padding="16"
             SnapsToDevicePixels="True">
         <!-- Gölge efekti kaldırıldı: AllowsTransparency penceresinde yazılımla çizilip her seçimde gecikme yaratıyordu -->
@@ -67,17 +53,17 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 
-                <StackPanel Orientation="Horizontal" Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="AltGeç" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,12,0" />
-                    <Border x:Name="SearchBoxBorder" CornerRadius="6" Background="{DynamicResource SearchBgBrush}" BorderBrush="{DynamicResource RootBorderBrush}" BorderThickness="1" Padding="8,4" Visibility="Collapsed">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="🔍 " FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
-                            <TextBlock x:Name="SearchQueryText" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" />
+                <Grid Height="30" VerticalAlignment="Center">
+                    <TextBlock x:Name="SearchHint" Text="Aramak için yazmaya başla" FontSize="13" Foreground="{DynamicResource T.Soluk}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                    <Border x:Name="SearchBoxBorder" HorizontalAlignment="Left" MinWidth="200" CornerRadius="8" Background="{DynamicResource T.Yuzey}" BorderBrush="{DynamicResource T.Vurgu}" BorderThickness="1.5" Padding="10,0" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE721;" FontFamily="{DynamicResource T.Ikonlar}" FontSize="12" Foreground="{DynamicResource T.Soluk}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock x:Name="SearchQueryText" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
-                </StackPanel>
+                </Grid>
 
-                <TextBlock Grid.Column="1" x:Name="WindowCountText" Text="0 pencere" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" x:Name="WindowCountText" Text="0 pencere" FontSize="12" Foreground="{DynamicResource T.Soluk}" VerticalAlignment="Center" />
             </Grid>
 
             <!-- Kartlar Izgarası / Kaydırma Alanı -->
@@ -104,18 +90,14 @@
                                         MouseLeftButtonDown="OnCardMouseLeftButtonDown"
                                         MouseDown="OnCardMouseDown">
                                     <Border.ContextMenu>
-                                        <ContextMenu Background="#27272A" BorderBrush="#3F3F46" Foreground="#FAFAFA">
-                                            <MenuItem Header="🚫 Bu uygulamayı bir daha gösterme"
-                                                      Click="OnContextMenuBlacklistClick"
-                                                      Foreground="#FAFAFA"
-                                                      FontSize="12"
-                                                      Cursor="Hand" />
-                                            <Separator Background="#3F3F46" />
-                                            <MenuItem Header="✕ Pencereyi Kapat (Del)"
-                                                      Click="OnContextMenuCloseClick"
-                                                      Foreground="#EF4444"
-                                                      FontSize="12"
-                                                      Cursor="Hand" />
+                                        <ContextMenu>
+                                            <MenuItem Header="Bu uygulamayı bir daha gösterme"
+                                                      Click="OnContextMenuBlacklistClick" />
+                                            <Separator />
+                                            <MenuItem Header="Pencereyi kapat"
+                                                      InputGestureText="Del"
+                                                      Foreground="{DynamicResource T.Tehlike}"
+                                                      Click="OnContextMenuCloseClick" />
                                         </ContextMenu>
                                     </Border.ContextMenu>
                                     <Grid>
@@ -128,8 +110,8 @@
                                         <Border Grid.Row="0"
                                                 x:Name="ThumbnailHostBorder"
                                                 Margin="6,6,6,2"
-                                                CornerRadius="5"
-                                                Background="{DynamicResource ThumbnailBgBrush}"
+                                                CornerRadius="7"
+                                                Background="{DynamicResource T.Yuzey2}"
                                                 ClipToBounds="True"
                                                 Loaded="OnThumbnailPlaceholderLoaded"
                                                 Unloaded="OnThumbnailPlaceholderUnloaded">
@@ -165,38 +147,44 @@
                                                 <TextBlock Text="{Binding Title}"
                                                            FontSize="12"
                                                            FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource PrimaryTextBrush}"
+                                                           Foreground="{DynamicResource T.Yazi}"
                                                            TextTrimming="CharacterEllipsis"
                                                            ToolTip="{Binding Title}" />
                                                 <TextBlock Text="{Binding ProcessName}"
-                                                           FontSize="10"
-                                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource T.Soluk}"
                                                            TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
 
                                             <!-- Kapatma Butonu (Hover'da veya tıklandığında WM_CLOSE) -->
                                             <Button Grid.Column="2"
                                                     x:Name="CloseButton"
-                                                    Content="✕"
-                                                    Width="20"
-                                                    Height="20"
-                                                    FontSize="11"
-                                                    Foreground="{DynamicResource SecondaryTextBrush}"
-                                                    Background="Transparent"
-                                                    BorderThickness="0"
+                                                    Content="&#xE711;"
                                                     Focusable="False"
                                                     Cursor="Hand"
                                                     VerticalAlignment="Center"
                                                     HorizontalAlignment="Right"
                                                     Click="OnCloseButtonClick"
-                                                    ToolTip="Pencereyi Kapat (Del / Orta Tuş)">
+                                                    ToolTip="Pencereyi kapat (Del veya orta tuş)">
                                                 <Button.Style>
                                                     <Style TargetType="Button">
-                                                        <Setter Property="Opacity" Value="0.5" />
+                                                        <Setter Property="OverridesDefaultStyle" Value="True" />
+                                                        <Setter Property="Opacity" Value="0.55" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource T.Soluk}" />
+                                                        <Setter Property="Template">
+                                                            <Setter.Value>
+                                                                <ControlTemplate TargetType="Button">
+                                                                    <Border Width="24" Height="24" CornerRadius="6" Background="{TemplateBinding Background}">
+                                                                        <TextBlock Text="{TemplateBinding Content}" FontFamily="{DynamicResource T.Ikonlar}" FontSize="10" Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                    </Border>
+                                                                </ControlTemplate>
+                                                            </Setter.Value>
+                                                        </Setter>
                                                         <Style.Triggers>
                                                             <Trigger Property="IsMouseOver" Value="True">
                                                                 <Setter Property="Opacity" Value="1.0" />
-                                                                <Setter Property="Foreground" Value="#EF4444" />
+                                                                <Setter Property="Background" Value="{DynamicResource T.TehlikeZemin}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource T.Tehlike}" />
                                                             </Trigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -216,9 +204,9 @@
                             HorizontalAlignment="Center"
                             Margin="0,40">
                         <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="🔍" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,8" Opacity="0.5" />
-                            <TextBlock Text="Eşleşen pencere bulunamadı" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="Aramayı temizlemek için Backspace veya Esc tuşuna basın" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                            <TextBlock Text="&#xE721;" FontFamily="{DynamicResource T.Ikonlar}" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,8" Opacity="0.5" />
+                            <TextBlock Text="Eşleşen pencere bulunamadı" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource T.Soluk}" HorizontalAlignment="Center" />
+                            <TextBlock Text="Aramayı temizlemek için Backspace veya Esc tuşuna basın" FontSize="11" Foreground="{DynamicResource T.Soluk}" HorizontalAlignment="Center" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -228,9 +216,10 @@
             <TextBlock Grid.Row="2"
                        Margin="0,10,0,0"
                        FontSize="11"
-                       Foreground="{DynamicResource MutedTextBrush}"
+                       Foreground="{DynamicResource T.Soluk}"
                        HorizontalAlignment="Center"
-                       Text="Tab / Yön Tuşları: Gezin  •  Enter / Bırak: Seç  •  Del: Kapat  •  Esc: İptal  •  Yaz: Ara" />
+                       Text="Tab ve oklar: gez     Alt'ı bırak: seç     Del: pencereyi kapat     Esc: vazgeç" />
         </Grid>
     </Border>
+    </Grid>
 </Window>

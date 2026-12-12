@@ -4,14 +4,13 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="Çalışan Uygulamalardan Seç"
+        Title="Çalışan uygulamalardan seç"
         Width="460" Height="520"
         WindowStartupLocation="CenterOwner"
-        Background="#18181B"
-        Foreground="#FAFAFA"
+        Style="{DynamicResource T.Pencere}"
         ResizeMode="NoResize"
         SnapsToDevicePixels="True">
-    <Grid Margin="20">
+    <Grid Margin="20,8,20,18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -20,49 +19,23 @@
         </Grid.RowDefinitions>
 
         <!-- Başlık -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock Text="Çalışan Uygulamaları Seç" FontSize="16" FontWeight="Bold" Foreground="#FAFAFA" />
+        <StackPanel Grid.Row="0" Margin="0,0,0,4">
             <TextBlock Text="Şu an açık olan pencereler arasından dışlamak istediğiniz uygulamayı seçin."
-                       FontSize="11" Foreground="#A1A1AA" Margin="0,3,0,0" TextWrapping="Wrap" />
+                       Style="{DynamicResource T.Aciklama}" />
         </StackPanel>
 
         <!-- Hızlı Arama Kutusu -->
         <TextBox Grid.Row="1"
                  x:Name="TxtSearchProcess"
-                 Height="32"
-                 FontSize="12"
-                 Background="#27272A"
-                 Foreground="#FAFAFA"
-                 BorderBrush="#3F3F46"
-                 Padding="8,5"
                  Margin="0,0,0,12"
                  VerticalContentAlignment="Center"
                  TextChanged="TxtSearchProcess_TextChanged" />
 
         <!-- Süreç Listesi -->
-        <Border Grid.Row="2" Background="#202023" BorderBrush="#3F3F46" BorderThickness="1" CornerRadius="6">
+        <Border Grid.Row="2">
             <ListBox x:Name="LstProcesses"
-                     Background="Transparent"
-                     BorderThickness="0"
-                     Foreground="#FAFAFA"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      MouseDoubleClick="LstProcesses_MouseDoubleClick">
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="Padding" Value="8,6" />
-                        <Setter Property="Cursor" Value="Hand" />
-                        <Setter Property="Background" Value="Transparent" />
-                        <Setter Property="BorderThickness" Value="0" />
-                        <Style.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#2D2D32" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Background" Value="#0078D4" />
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <Grid Margin="2">
@@ -81,8 +54,8 @@
 
                             <!-- İşlem Adı ve Örnek Başlık -->
                             <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding ProcessName}" FontWeight="SemiBold" FontSize="13" Foreground="#FFFFFF" />
-                                <TextBlock Text="{Binding SampleTitle}" FontSize="11" Foreground="#A1A1AA" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding ProcessName}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding SampleTitle}" FontSize="12" Foreground="{DynamicResource T.Soluk}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Grid>
                     </DataTemplate>
@@ -92,21 +65,10 @@
 
         <!-- Butonlar -->
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="İptal"
-                    Padding="16,7"
+            <Button Content="İptal" MinWidth="90"
                     Margin="0,0,8,0"
-                    Background="#27272A"
-                    Foreground="#FAFAFA"
-                    BorderBrush="#3F3F46"
-                    Cursor="Hand"
                     Click="BtnCancel_Click" />
-            <Button Content="Kara Listeye Ekle"
-                    Padding="18,7"
-                    Background="#0078D4"
-                    Foreground="#FFFFFF"
-                    FontWeight="SemiBold"
-                    BorderThickness="0"
-                    Cursor="Hand"
+            <Button Content="Listeye ekle" Style="{DynamicResource T.Birincil}"
                     Click="BtnSelect_Click" />
         </StackPanel>
     </Grid>

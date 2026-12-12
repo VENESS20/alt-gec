@@ -49,6 +49,7 @@ public partial class App : Application
 
         // Ayarları yükle
         _settings = SwitcherSettings.Load(SwitcherSettings.DefaultPath);
+        OrtakTema.Tema.Kur(this, vurguAcik: "#1F6FB2", vurguKoyu: "#59B4EA", OrtakTema.Tema.Coz(_settings.Theme));
 
         // Servisleri başlat
         _mru = new MruTracker(capacity: 512);
@@ -260,6 +261,7 @@ public partial class App : Application
     private void OnSettingsSaved(SwitcherSettings updated)
     {
         _settings = updated;
+        OrtakTema.Tema.Ayarla(OrtakTema.Tema.Coz(_settings.Theme));
         _switcherWindow?.UpdateSettings(_settings);
         ApplyHookState();
         _trayManager?.SetReplaceAltTabChecked(!_isSafeMode && _settings.ReplaceSystemAltTab);

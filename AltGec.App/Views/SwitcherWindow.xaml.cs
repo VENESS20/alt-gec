@@ -5,7 +5,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using Microsoft.Win32;
 using AltGec.App.Interop;
 using AltGec.App.Services;
 using AltGec.Core.Session;
@@ -26,6 +25,23 @@ public sealed class WindowCardModel : INotifyPropertyChanged
         CardHeight = height;
         Margin = new Thickness(gap / 2);
         Index = index;
+
+        var vurgu = SimgeRengi.Okunur(SimgeRengi.Bul(icon) ?? Renk("T.Vurgu"), OrtakTema.Tema.Koyu);
+        Accent = Frozen(vurgu);
+        AccentFill = Frozen(OrtakTema.Tema.Karistir(Renk("T.Yuzey"), vurgu, OrtakTema.Tema.Koyu ? 0.26 : 0.16));
+    }
+
+    /// <summary>Uygulamanın simgesinden gelen renk: seçili kartın çerçevesi ve zemini.</summary>
+    public Brush Accent { get; }
+    public Brush AccentFill { get; }
+
+    private static Color Renk(string anahtar) => (OrtakTema.Tema.Firca(anahtar) as SolidColorBrush)?.Color ?? Colors.SteelBlue;
+
+    private static Brush Frozen(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     public WindowInfo Window { get; }
@@ -74,7 +90,6 @@ public partial class SwitcherWindow : Window
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
 
         InitializeComponent();
-        ApplyTheme();
 
         SourceInitialized += OnSourceInitialized;
         Deactivated += OnWindowDeactivated;
@@ -89,67 +104,6 @@ public partial class SwitcherWindow : Window
     public void UpdateSettings(SwitcherSettings settings)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        ApplyTheme();
-    }
-
-    public void ApplyTheme()
-    {
-        var useLight = ResolveIsLightTheme(_settings.Theme);
-        if (useLight)
-        {
-            SetBrush("RootBgBrush", 0xF0, 0xF4, 0xF4, 0xF5);
-            SetBrush("RootBorderBrush", 0xFF, 0xD4, 0xD4, 0xD8);
-            SetBrush("CardBgBrush", 0xFF, 0xFF, 0xFF, 0xFF);
-            SetBrush("CardSelectedBgBrush", 0xFF, 0xE6, 0xF2, 0xFB);
-            SetBrush("CardBorderBrush", 0xFF, 0xD4, 0xD4, 0xD8);
-            SetBrush("CardSelectedBorderBrush", 0xFF, 0x00, 0x78, 0xD4);
-            SetBrush("ThumbnailBgBrush", 0xFF, 0xE4, 0xE4, 0xE7);
-            SetBrush("SearchBgBrush", 0xFF, 0xFF, 0xFF, 0xFF);
-            SetBrush("PrimaryTextBrush", 0xFF, 0x18, 0x18, 0x1B);
-            SetBrush("SecondaryTextBrush", 0xFF, 0x52, 0x52, 0x5B);
-            SetBrush("MutedTextBrush", 0xFF, 0x71, 0x71, 0x7A);
-        }
-        else
-        {
-            SetBrush("RootBgBrush", 0xE6, 0x18, 0x18, 0x1B);
-            SetBrush("RootBorderBrush", 0xFF, 0x3F, 0x3F, 0x46);
-            SetBrush("CardBgBrush", 0xFF, 0x25, 0x25, 0x28);
-            SetBrush("CardSelectedBgBrush", 0xFF, 0x32, 0x32, 0x38);
-            SetBrush("CardBorderBrush", 0xFF, 0x3F, 0x3F, 0x46);
-            SetBrush("CardSelectedBorderBrush", 0xFF, 0x00, 0x78, 0xD4);
-            SetBrush("ThumbnailBgBrush", 0xFF, 0x18, 0x18, 0x1B);
-            SetBrush("SearchBgBrush", 0xFF, 0x27, 0x27, 0x2A);
-            SetBrush("PrimaryTextBrush", 0xFF, 0xFF, 0xFF, 0xFF);
-            SetBrush("SecondaryTextBrush", 0xFF, 0xA1, 0xA1, 0xAA);
-            SetBrush("MutedTextBrush", 0xFF, 0x71, 0x71, 0x7A);
-        }
-    }
-
-    private void SetBrush(string key, byte a, byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
-        brush.Freeze();
-        Resources[key] = brush;
-    }
-
-    private static bool ResolveIsLightTheme(string? theme)
-    {
-        if (string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase)) return true;
-        if (string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase)) return false;
-
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", false);
-            if (key?.GetValue("AppsUseLightTheme") is int val)
-            {
-                return val != 0;
-            }
-        }
-        catch
-        {
-            // yut, koyu temaya dön
-        }
-        return false;
     }
 
     /// <summary>
@@ -219,7 +173,6 @@ public partial class SwitcherWindow : Window
         _session.Changed += OnSessionChanged;
         _isClosingSession = false;
         _activatedForKeyboard = activateForKeyboard;
-        ApplyTheme();
         SetNoActivate(!activateForKeyboard);
 
         // 1. Hedef Monitörü Belirle (Fare imleci veya ön plan penceresine göre)
@@ -439,11 +392,13 @@ public partial class SwitcherWindow : Window
         if (string.IsNullOrEmpty(_session.Query))
         {
             SearchBoxBorder.Visibility = Visibility.Collapsed;
+            SearchHint.Visibility = Visibility.Visible;
             SearchQueryText.Text = string.Empty;
         }
         else
         {
             SearchBoxBorder.Visibility = Visibility.Visible;
+            SearchHint.Visibility = Visibility.Collapsed;
             SearchQueryText.Text = _session.Query;
         }
 
