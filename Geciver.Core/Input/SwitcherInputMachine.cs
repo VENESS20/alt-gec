@@ -54,13 +54,15 @@ public readonly record struct KeyEvent(int VirtualKey, bool IsDown);
 /// Alt bırakılırken true ise arayüz, Alt'ın tek başına bırakılmasının menü çubuğunu etkinleştirmesini engellemelidir
 /// (örn. Alt bırakılmadan önce sahte bir tuş vuruşu enjekte ederek).
 /// </param>
+/// <param name="SessionId">Open için: bu açılışın numarası; arayüz kapanışta <see cref="SwitcherInputMachine.Reset(int)"/> ile geri verir.</param>
 public readonly record struct InputResult(
     SwitcherAction Action,
     bool Swallow,
     int VirtualKey = 0,
     bool Reverse = false,
     bool SameApp = false,
-    bool SuppressMenuActivation = false)
+    bool SuppressMenuActivation = false,
+    int SessionId = 0)
 {
     public static readonly InputResult Pass = new(SwitcherAction.None, false);
 }
@@ -74,6 +76,7 @@ public sealed class SwitcherInputMachine
     private bool _altL, _altR, _shiftL, _shiftR, _ctrlL, _ctrlR, _winL, _winR;
     private bool _active;
     private bool _menuSuppressPending;
+    private int _sessionId;
     private readonly HashSet<int> _swallowedDown = new();
     private readonly object _gate = new(); // kanca iş parçacığı ile arayüz (Reset) aynı anda erişebilir
 
@@ -102,7 +105,39 @@ public sealed class SwitcherInputMachine
         lock (_gate)
         {
             _active = false;
+        }
+    }
+
+    /// <summary>
+    /// Yalnız <paramref name="sessionId"/> numaralı açılışı sıfırlar. Arayüz eski geçişi kapatırken kullanıcı Alt+Tab'a yeniden
+    /// basmış olabilir; o yeni açılış etkilenmez (yoksa Alt bırakılınca onay gelmez ve pencere ekranda kalır).
+    /// </summary>
+    public void Reset(int sessionId)
+    {
+        lock (_gate)
+        {
+            if (_sessionId == sessionId) _active = false;
+        }
+    }
+
+    /// <summary>
+    /// Değiştirici tuşların izlenen durumunu gerçek durumla eşitler. Yönetici penceresi, UAC veya Ctrl+Alt+Del ekranı öndeyken
+    /// kanca tuş bırakmayı göremez; aksi halde Alt basılı sanılıp tek başına Tab geçişi açardı.
+    /// Açık geçişin Alt'ı çoktan bırakılmışsa <see cref="SwitcherAction.Cancel"/> döner.
+    /// </summary>
+    public InputResult SyncModifiers(bool altL, bool altR, bool shiftL, bool shiftR, bool ctrlL, bool ctrlR, bool winL, bool winR)
+    {
+        lock (_gate)
+        {
+            (_altL, _altR, _shiftL, _shiftR) = (altL, altR, shiftL, shiftR);
+            (_ctrlL, _ctrlR, _winL, _winR) = (ctrlL, ctrlR, winL, winR);
+            if (AltDown) return InputResult.Pass;
+
+            _menuSuppressPending = false;
             _swallowedDown.Clear();
+            if (!_active) return InputResult.Pass;
+            _active = false;
+            return new InputResult(SwitcherAction.Cancel, false);
         }
     }
 
@@ -158,6 +193,9 @@ public sealed class SwitcherInputMachine
 
         if (!_active)
         {
+            // Esc/Enter ile kapandıktan sonra tuş basılı kalırsa tekrarları Alt+Esc / Alt+Enter olarak sisteme sızmasın.
+            if (AltDown && _swallowedDown.Contains(e.VirtualKey)) return new InputResult(SwitcherAction.None, true);
+
             var isTab = e.VirtualKey == VirtualKeys.Tab;
             var isSameApp = SameAppVirtualKey != 0 && e.VirtualKey == SameAppVirtualKey;
             if ((isTab || isSameApp) && AltDown && !CtrlDown && !WinDown)
@@ -167,7 +205,8 @@ public sealed class SwitcherInputMachine
                 _active = true;
                 _menuSuppressPending = true;
                 _swallowedDown.Add(e.VirtualKey);
-                return new InputResult(SwitcherAction.Open, true, e.VirtualKey, Reverse: isTab && ShiftDown, SameApp: isSameApp);
+                _sessionId++;
+                return new InputResult(SwitcherAction.Open, true, e.VirtualKey, Reverse: isTab && ShiftDown, SameApp: isSameApp, SessionId: _sessionId);
             }
             return InputResult.Pass;
         }
@@ -218,6 +257,7 @@ public sealed class SwitcherInputMachine
         if (vk == VirtualKeys.Space ||
             (vk >= 0x30 && vk <= 0x39) ||
             (vk >= 0x41 && vk <= 0x5A) ||
+            (vk >= 0x60 && vk <= 0x6F) || // sayısal tuş takımı
             (vk >= 0xBA && vk <= 0xC0) ||
             (vk >= 0xDB && vk <= 0xDF) ||
             vk == 0xE2)

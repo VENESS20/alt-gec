@@ -1,7 +1,5 @@
 # Çekirdek (Core) sözleşmesi
 
-`Geciver.Core` ve `Geciver.Tests` Claude tarafından yazıldı. **O ortamda .NET yoktu; kod hiç derlenmedi/çalıştırılmadı.** İlk iş: `dotnet build` ve `dotnet test`. Hata çıkarsa Core'daki hatayı en küçük değişiklikle düzelt ve ne düzelttiğini raporla (testi gevşetme; test yanlışsa nedenini yaz).
-
 Core Win32'ye ve WPF'ye bağımlı DEĞİLDİR; tüm Windows etkileşimi `Geciver.App` içindedir. Çekirdekteki mantığı arayüzde yeniden yazma; ihtiyaç çıkarsa Core'a ekle ve bu dosyayı güncelle.
 
 ## Windows (`Geciver.Core.Windows`)
@@ -13,7 +11,7 @@ Core Win32'ye ve WPF'ye bağımlı DEĞİLDİR; tüm Windows etkileşimi `Gecive
 `TextFold.Fold` (Türkçe duyarsız), `WindowSearch.Score/Filter`.
 
 ## Session (`Geciver.Core.Session`)
-- `SwitcherSession(windowsInMruOrder, reverse)`: `Visible`, `SelectedIndex`, `Selected`, `Next/Previous/MoveRow(rows, columns)/SelectIndex`, `SetQuery/AppendChar/Backspace`, `RemoveSelected/Remove(handle)`, `Changed` olayı. İlk seçim dizin 1 (Reverse ise son).
+- `SwitcherSession(windowsInMruOrder, reverse, firstIsCurrent)`: `Visible`, `SelectedIndex`, `Selected`, `Next/Previous/MoveRow(rows, columns)/SelectIndex`, `SetQuery/AppendChar/Backspace`, `RemoveSelected/Remove(handle)/RemoveWhere(koşul)`, `Changed` olayı. İlk seçim dizin 1; Reverse ise son, ilk pencere ön planda değilse 0.
 - `GridLayout.Compute(count, availW, availH, ...)` → `Columns, Rows, CardWidth, CardHeight, Gap, NeedsScroll`. `MoveRow` için aynı `Columns` değerini kullan.
 
 ## Input (`Geciver.Core.Input`)
@@ -22,9 +20,10 @@ Core Win32'ye ve WPF'ye bağımlı DEĞİLDİR; tüm Windows etkileşimi `Gecive
 - `Action`: `Open` (geçişi aç; `Reverse`/`SameApp` bayraklarına bak), `Next`, `Previous`, `MoveUp`, `MoveDown`, `Commit` (seçileni etkinleştir ve kapat), `Cancel`, `CloseSelected`, `SearchBackspace`, `SearchChar` (`VirtualKey` → `ToUnicode` ile karakter, `session.AppendChar`), `None`.
 - `Commit` Alt'ın BIRAKILMASI olayında gelir ve `Swallow=false`'tır (Alt bırakılması sisteme gider). `SuppressMenuActivation` true ise Alt'ın menü çubuğunu etkinleştirmesini engelle.
 - Kancayı kuran iş parçacığı ağır iş yapmamalı: `Handle` sonucunu al, `Swallow`'u hemen döndür, `Action`'ı arayüz iş parçacığına kuyruğa at.
-- Geçiş penceresi başka yolla kapanırsa (fare tıklaması, zaman aşımı, oturum kilidi) `machine.Reset()`.
+- Geçiş penceresi başka yolla kapanırsa (fare tıklaması, zaman aşımı) `machine.Reset(sessionId)`; numara `Open` sonucundaki `SessionId`'dir. Böylece bu arada açılmış yeni geçiş etkilenmez. Oturum kilidinde `ResetAll()`.
+- Kanca her tuş basışından önce `SyncModifiers(...)` ile değiştirici tuşların gerçek durumunu verir; `Cancel` dönerse geçiş kapatılır.
 - `Enabled=false` (tam ekran oyun vb.) iken hiçbir şey yutulmaz. `SameAppVirtualKey` varsayılan Oem3 (0xC0, "`"); Türkçe Q klavyede bu tuşun VK kodu farklı olabilir, ayarlanabilir yap ve MANUEL-TEST'te dene.
-- `Open` geldiğinde pencere listesi boşsa arayüz geçişi açmaz ama `machine.Reset()` çağırmalıdır.
+- `Open` geldiğinde pencere listesi boşsa arayüz geçişi açmaz ama `machine.Reset(sessionId)` çağırmalıdır.
 
 ## Settings (`Geciver.Core.Settings`)
 `SwitcherSettings.Load(path)/Save(path)/Normalize()/ToOptions(...)`, `DefaultPath` = `%AppData%\Geciver\settings.json`. Alanlar: `ReplaceSystemAltTab, IncludeMinimized, AllMonitors, ShowThumbnails, DisableWhenFullscreen, Theme ("dark"|"light"|"system"), StartWithWindows, ExcludedProcesses`.

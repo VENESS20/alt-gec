@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Geciver.App.Services;
+using Geciver.Core.Search;
 using Geciver.Core.Windows;
 
 namespace Geciver.App.Views;
@@ -57,12 +58,12 @@ public partial class ProcessPickerWindow : Window
     private void FilterItems(string query)
     {
         _filteredItems.Clear();
-        var q = query.Trim().ToLowerInvariant();
+        var q = TextFold.Fold(query.Trim());
         foreach (var item in _allItems)
         {
             if (string.IsNullOrEmpty(q) ||
-                item.ProcessName.ToLowerInvariant().Contains(q) ||
-                item.SampleTitle.ToLowerInvariant().Contains(q))
+                TextFold.Fold(item.ProcessName).Contains(q) ||
+                TextFold.Fold(item.SampleTitle).Contains(q))
             {
                 _filteredItems.Add(item);
             }

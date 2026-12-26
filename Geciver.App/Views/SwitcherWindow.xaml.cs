@@ -83,6 +83,8 @@ public partial class SwitcherWindow : Window
     private bool _isClosingSession;
     private bool _activatedForKeyboard;
     private IntPtr _hwnd;
+    private bool _exiting;
+    private NativeMethods.POINT _lastCursor;
 
     public SwitcherWindow(WindowService windowService, SwitcherSettings settings)
     {
@@ -177,6 +179,7 @@ public partial class SwitcherWindow : Window
 
         // 1. Hedef Monitörü Belirle (Fare imleci veya ön plan penceresine göre)
         NativeMethods.GetCursorPos(out var cursorPos);
+        _lastCursor = cursorPos;
         var foregroundHwnd = NativeMethods.GetForegroundWindow();
         IntPtr hMonitor = IntPtr.Zero;
 
@@ -581,6 +584,12 @@ public partial class SwitcherWindow : Window
 
     private void OnCardMouseEnter(object sender, MouseEventArgs e)
     {
+        // Pencere duran imlecin altında açılınca veya kartlar kayınca da MouseEnter gelir; fare gerçekten oynamadıysa
+        // klavyeyle yapılan seçimi bozma.
+        NativeMethods.GetCursorPos(out var cursor);
+        if (cursor.X == _lastCursor.X && cursor.Y == _lastCursor.Y) return;
+        _lastCursor = cursor;
+
         if (sender is FrameworkElement elem && elem.DataContext is WindowCardModel card)
         {
             _session?.SelectIndex(card.Index);
@@ -658,19 +667,12 @@ public partial class SwitcherWindow : Window
         // Açık oturumdan bu işleme ait pencereleri anında çıkar
         if (_session != null)
         {
-            var toRemove = _session.Visible
-                .Where(w => string.Equals(WindowFilter.StripExe(w.ProcessName), clean, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            foreach (var w in toRemove)
-            {
-                _session.Remove(w.Handle);
-            }
+            _session.RemoveWhere(w => string.Equals(WindowFilter.StripExe(w.ProcessName), clean, StringComparison.OrdinalIgnoreCase));
 
             RebuildCardModels();
             UpdateSearchAndHeader();
 
-            if (_session.Count == 0)
+            if (_session.Count == 0 && string.IsNullOrEmpty(_session.Query))
             {
                 CancelAndClose();
             }
@@ -759,6 +761,24 @@ public partial class SwitcherWindow : Window
         {
             CancelAndClose();
         }
+    }
+
+    /// <summary>
+    /// Pencere uygulama boyunca yeniden kullanılır. Alt+F4 onu gerçekten kapatırsa sonraki açılış çöker; onun yerine gizle.
+    /// </summary>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_exiting) return;
+        e.Cancel = true;
+        if (IsVisible) CancelAndClose();
+    }
+
+    /// <summary>Uygulamadan çıkarken pencereyi gerçekten kapatır.</summary>
+    public void CloseForExit()
+    {
+        _exiting = true;
+        Close();
     }
 
     protected override void OnClosed(EventArgs e)

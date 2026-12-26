@@ -24,11 +24,12 @@ public static class WindowActivator
 
         var attachedFg = false;
         var attachedTarget = false;
-        if (fgThreadId != 0 && fgThreadId != currentThreadId)
+        // Donmuş pencerenin girdi kuyruğuna bağlanmak bizi de dondurur; onlara bağlanma.
+        if (fgThreadId != 0 && fgThreadId != currentThreadId && !NativeMethods.IsHungAppWindow(foregroundHwnd))
         {
             attachedFg = NativeMethods.AttachThreadInput(currentThreadId, fgThreadId, true);
         }
-        if (targetThreadId != 0 && targetThreadId != currentThreadId && targetThreadId != fgThreadId)
+        if (targetThreadId != 0 && targetThreadId != currentThreadId && targetThreadId != fgThreadId && !NativeMethods.IsHungAppWindow(target))
         {
             attachedTarget = NativeMethods.AttachThreadInput(currentThreadId, targetThreadId, true);
         }
@@ -42,7 +43,7 @@ public static class WindowActivator
                 // Yedek: yapay Alt darbesiyle (kendi işaretçimizle, kancamızı tetiklemeden) foreground kilidini sıfırla.
                 NativeMethods.keybd_event(NativeMethods.VK_MENU, 0, 0, NativeMethods.GeciverSyntheticExtraInfo);
                 NativeMethods.keybd_event(NativeMethods.VK_MENU, 0, NativeMethods.KEYEVENTF_KEYUP, NativeMethods.GeciverSyntheticExtraInfo);
-                NativeMethods.ShowWindow(target, NativeMethods.SW_SHOW);
+                NativeMethods.ShowWindowAsync(target, NativeMethods.SW_SHOW);
                 NativeMethods.BringWindowToTop(target);
                 success = NativeMethods.SetForegroundWindow(target);
             }

@@ -44,15 +44,43 @@ public sealed class ForegroundTracker : IDisposable
         // UI iş parçacığında MRU kaydı güncelle
         if (_dispatcher.CheckAccess())
         {
-            _mru.RecordActivation(hwnd.ToInt64());
+            Record(_mru, hwnd);
         }
         else
         {
             _dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
             {
-                _mru.RecordActivation(hwnd.ToInt64());
+                Record(_mru, hwnd);
             });
         }
+    }
+
+    /// <summary>
+    /// Pencereyi en son kullanılan olarak kaydeder. İletişim kutusu öndeyse listede sahibi görünür; o da öne alınır.
+    /// </summary>
+    public static void Record(MruTracker mru, IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        mru.RecordActivation(RootOwner(hwnd).ToInt64());
+        mru.RecordActivation(hwnd.ToInt64());
+    }
+
+    /// <summary>Verilen liste öğesi ön plandaki pencere mi (veya öndeki iletişim kutusunun sahibi mi)?</summary>
+    public static bool IsCurrent(WindowInfo window, IntPtr foreground) =>
+        foreground != IntPtr.Zero &&
+        (window.Handle == foreground.ToInt64() ||
+         window.Handle == RootOwner(foreground).ToInt64());
+
+    // GetAncestor(GA_ROOTOWNER) yalnız WS_POPUP pencerelerde sahibi bulur (WPF kutuları popup değildir); zinciri kendimiz izleriz.
+    private static IntPtr RootOwner(IntPtr hwnd)
+    {
+        for (var i = 0; i < 32; i++)
+        {
+            var owner = NativeMethods.GetWindow(hwnd, NativeMethods.GW_OWNER);
+            if (owner == IntPtr.Zero) break;
+            hwnd = owner;
+        }
+        return hwnd;
     }
 
     public void Dispose()

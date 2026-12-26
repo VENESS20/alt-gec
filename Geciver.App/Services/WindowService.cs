@@ -14,8 +14,8 @@ namespace Geciver.App.Services;
 
 public sealed class WindowService
 {
-    private readonly ConcurrentDictionary<int, string> _pidProcessNameCache = new();
-    private readonly ConcurrentDictionary<int, string?> _pidExePathCache = new();
+    // Anahtar pencere + süreç: Windows süreç numaralarını yeniden kullanır, yalnız numarayla eski uygulamanın adı dönerdi.
+    private readonly ConcurrentDictionary<(long Handle, int Pid), (string Name, string? Path)> _processCache = new();
     private readonly ConcurrentDictionary<string, ImageSource?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<WindowInfo> EnumerateWindows(SwitcherOptions options, MruTracker? mru = null)
@@ -34,8 +34,9 @@ public sealed class WindowService
 
         if (mru != null)
         {
-            // Canlı pencereleri buda
-            mru.Prune(result.Select(w => w.Handle));
+            // Yalnız gerçekten kapanmış pencereleri at. Süzülmüş listeyle budamak, o an gizli/başka monitördeki
+            // pencerelerin sırasını unuttururdu.
+            mru.Prune(mru.Order.Where(h => NativeMethods.IsWindow((IntPtr)h)).ToList());
             return mru.Sort(result);
         }
 
@@ -68,7 +69,7 @@ public sealed class WindowService
         var className = classSb.ToString();
 
         NativeMethods.GetWindowThreadProcessId(hWnd, out int pid);
-        var processName = GetProcessName(pid);
+        var processName = GetProcess(hWnd.ToInt64(), pid).Name;
 
         var exStyle = NativeMethods.GetWindowLongPtr(hWnd, NativeMethods.GWL_EXSTYLE).ToInt64();
         var isToolWindow = (exStyle & NativeMethods.WS_EX_TOOLWINDOW) != 0;
@@ -95,12 +96,12 @@ public sealed class WindowService
         );
     }
 
-    private string GetProcessName(int pid)
+    private (string Name, string? Path) GetProcess(long handle, int pid)
     {
-        if (pid <= 0) return string.Empty;
-        if (_pidProcessNameCache.TryGetValue(pid, out var cachedName))
+        if (pid <= 0) return (string.Empty, null);
+        if (_processCache.TryGetValue((handle, pid), out var cached))
         {
-            return cachedName;
+            return cached;
         }
 
         try
@@ -108,18 +109,13 @@ public sealed class WindowService
             // Süreç tablosunu taramadan (Process.GetProcessById) tek sorguyla exe yolu ve adı.
             var path = ProcessNative.GetImagePath(pid);
             var name = string.IsNullOrEmpty(path) ? string.Empty : Path.GetFileNameWithoutExtension(path);
-            if (_pidProcessNameCache.Count > 4096)
-            {
-                _pidProcessNameCache.Clear();
-                _pidExePathCache.Clear();
-            }
-            _pidProcessNameCache[pid] = name;
-            _pidExePathCache[pid] = path;
-            return name;
+            if (_processCache.Count > 4096) _processCache.Clear();
+            _processCache[(handle, pid)] = (name, path);
+            return (name, path);
         }
         catch
         {
-            return string.Empty;
+            return (string.Empty, null);
         }
     }
 
@@ -251,7 +247,8 @@ public sealed class WindowService
         }
 
         // 3. Dosya yolundan simge çıkar
-        if (_pidExePathCache.TryGetValue(window.ProcessId, out var exePath) && !string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+        var exePath = GetProcess(window.Handle, window.ProcessId).Path;
+        if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
         {
             var key = "exe_" + exePath;
             if (_iconCache.TryGetValue(key, out var exeIcon))

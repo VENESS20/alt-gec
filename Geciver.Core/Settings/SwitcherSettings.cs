@@ -34,6 +34,26 @@ public sealed class SwitcherSettings
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Geciver", "settings.json");
 
+    /// <summary>Uygulamanın eski adıyla (AltGeç) kaydedilmiş ayarların yeri.</summary>
+    public static string LegacyPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AltGec", "settings.json");
+
+    /// <summary>Yeni ayar dosyası yoksa eskisini kopyalar; eski dosyaya dokunmaz. Kopyaladıysa true.</summary>
+    public static bool ImportLegacy(string legacyPath, string path)
+    {
+        try
+        {
+            if (File.Exists(path) || !File.Exists(legacyPath)) return false;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.Copy(legacyPath, path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false; // varsayılan ayarlarla devam
+        }
+    }
+
     public static SwitcherSettings Load(string path)
     {
         try

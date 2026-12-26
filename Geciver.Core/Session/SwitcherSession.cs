@@ -11,9 +11,15 @@ public sealed class SwitcherSession
 {
     private readonly List<WindowInfo> _all;
     private List<WindowInfo> _visible;
+    private readonly bool _firstIsCurrent;
 
-    public SwitcherSession(IEnumerable<WindowInfo> windowsInMruOrder, bool reverse = false)
+    /// <param name="firstIsCurrent">
+    /// Listenin ilk penceresi şu an ön planda mı? Değilse (masaüstü, dışlanan uygulama vb. öndeyse) ilk seçim dizin 0'dır;
+    /// yoksa en son kullanılan pencere atlanırdı.
+    /// </param>
+    public SwitcherSession(IEnumerable<WindowInfo> windowsInMruOrder, bool reverse = false, bool firstIsCurrent = true)
     {
+        _firstIsCurrent = firstIsCurrent;
         _all = windowsInMruOrder.ToList();
         _visible = new List<WindowInfo>(_all);
         Reverse = reverse;
@@ -126,10 +132,17 @@ public sealed class SwitcherSession
         RaiseChanged();
     }
 
+    /// <summary>Koşula uyan pencereleri çıkarır; o anki aramada görünmeyenler de çıkar, arama silinince geri gelmezler.</summary>
+    public void RemoveWhere(Func<WindowInfo, bool> match)
+    {
+        foreach (var handle in _all.Where(match).Select(w => w.Handle).ToList()) Remove(handle);
+    }
+
     private int InitialIndex()
     {
         if (_visible.Count <= 1) return 0;
-        return Reverse ? _visible.Count - 1 : 1;
+        if (Reverse) return _visible.Count - 1;
+        return _firstIsCurrent ? 1 : 0;
     }
 
     private void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);

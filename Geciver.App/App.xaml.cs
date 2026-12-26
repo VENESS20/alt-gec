@@ -27,6 +27,7 @@ public partial class App : Application
     private LowLevelKeyboardHook? _keyboardHook;
     private DispatcherTimer? _inactivityTimer;
     private int _inactivitySeconds;
+    private int _openSessionId;
     private bool _isSafeMode;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -48,6 +49,8 @@ public partial class App : Application
         }
 
         // Ayarları yükle
+        SwitcherSettings.ImportLegacy(SwitcherSettings.LegacyPath, SwitcherSettings.DefaultPath);
+        if (!_isSafeMode) AutoStartHelper.MigrateLegacy();
         _settings = SwitcherSettings.Load(SwitcherSettings.DefaultPath);
         OrtakTema.Tema.Kur(this, vurguAcik: "#1F6FB2", vurguKoyu: "#59B4EA", OrtakTema.Tema.Coz(_settings.Theme));
 
@@ -62,10 +65,7 @@ public partial class App : Application
 
         // İlk aktif pencereyi kaydet
         var currentForeground = Interop.NativeMethods.GetForegroundWindow();
-        if (currentForeground != IntPtr.Zero)
-        {
-            _mru.RecordActivation(currentForeground.ToInt64());
-        }
+        ForegroundTracker.Record(_mru, currentForeground);
 
         // Giriş durum makinesini kur
         _inputMachine = new SwitcherInputMachine
@@ -79,7 +79,7 @@ public partial class App : Application
         _switcherWindow = new SwitcherWindow(_windowService, _settings);
         _switcherWindow.SessionClosed += () =>
         {
-            _inputMachine?.Reset();
+            _inputMachine?.Reset(_openSessionId);
             _inactivitySeconds = 0;
         };
 
@@ -126,17 +126,18 @@ public partial class App : Application
         // Tam ekranda devre dışı bırakma kontrolü
         if (result.Action == SwitcherAction.Open && _settings?.DisableWhenFullscreen == true && FullscreenDetector.IsForegroundFullscreen())
         {
-            _inputMachine?.Reset();
+            _inputMachine?.Reset(result.SessionId);
             return;
         }
 
         switch (result.Action)
         {
             case SwitcherAction.Open:
+                _openSessionId = result.SessionId;
                 var opened = ShowSwitcher(reverse: result.Reverse, sameApp: result.SameApp, activateForKeyboard: false);
                 if (!opened)
                 {
-                    _inputMachine?.Reset();
+                    _inputMachine?.Reset(result.SessionId);
                 }
                 break;
             case SwitcherAction.Next:
@@ -191,11 +192,12 @@ public partial class App : Application
         var currentMonitorIndex = _settings.AllMonitors ? 0 : WindowService.GetActiveMonitorIndex();
         var options = _settings.ToOptions(ownPid, currentMonitorIndex);
 
+        var foreground = Interop.NativeMethods.GetForegroundWindow();
+        ForegroundTracker.Record(_mru, foreground);
         var windows = _windowService.EnumerateWindows(options, _mru);
 
         if (sameApp)
         {
-            var foreground = Interop.NativeMethods.GetForegroundWindow();
             Interop.NativeMethods.GetWindowThreadProcessId(foreground, out var activePid);
             if (activePid == 0) return false;
             windows = WindowFilter.SameProcess(windows, activePid);
@@ -203,7 +205,7 @@ public partial class App : Application
 
         if (windows.Count == 0) return false;
 
-        var session = new SwitcherSession(windows, reverse);
+        var session = new SwitcherSession(windows, reverse, ForegroundTracker.IsCurrent(windows[0], foreground));
         _inactivitySeconds = 0;
         _inactivityTimer?.Start();
         _switcherWindow.ShowSession(session, activateForKeyboard);
@@ -218,7 +220,6 @@ public partial class App : Application
             if (_inactivitySeconds >= 60)
             {
                 _switcherWindow.CancelAndClose();
-                _inputMachine?.Reset();
                 _inactivitySeconds = 0;
             }
         }
@@ -310,7 +311,7 @@ public partial class App : Application
         _foregroundTracker?.Dispose();
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         _inactivityTimer?.Stop();
-        _switcherWindow?.Close();
+        _switcherWindow?.CloseForExit();
         ReleaseInstanceMutex();
         Shutdown();
     }

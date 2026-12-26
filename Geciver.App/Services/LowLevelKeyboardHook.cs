@@ -92,6 +92,14 @@ public sealed class LowLevelKeyboardHook : IDisposable
                 }
 
                 var vk = kbd.vkCode;
+                if (isDown && !IsModifier(vk))
+                {
+                    var synced = _machine.SyncModifiers(
+                        IsHeld(VirtualKeys.LMenu), IsHeld(VirtualKeys.RMenu), IsHeld(VirtualKeys.LShift), IsHeld(VirtualKeys.RShift),
+                        IsHeld(VirtualKeys.LControl), IsHeld(VirtualKeys.RControl), IsHeld(VirtualKeys.LWin), IsHeld(VirtualKeys.RWin));
+                    if (synced.Action != SwitcherAction.None) _onAction(synced);
+                }
+
                 var result = _machine.Handle(new KeyEvent(vk, isDown));
 
                 // Alt bırakıldığında menü çubuğunun etkinleşmesini engellemek için sahte tuş darbesi
@@ -109,10 +117,7 @@ public sealed class LowLevelKeyboardHook : IDisposable
                 if (result.Swallow)
                 {
                     // Çift güvenlik: Değiştirici tuşlar (Alt, Shift, Ctrl, Win) ASLA yutulmaz
-                    if (vk is VirtualKeys.Menu or VirtualKeys.LMenu or VirtualKeys.RMenu or
-                              VirtualKeys.Shift or VirtualKeys.LShift or VirtualKeys.RShift or
-                              VirtualKeys.Control or VirtualKeys.LControl or VirtualKeys.RControl or
-                              VirtualKeys.LWin or VirtualKeys.RWin)
+                    if (IsModifier(vk))
                     {
                         return NativeMethods.CallNextHookEx(_hookHandle, nCode, wParam, lParam);
                     }
@@ -128,6 +133,14 @@ public sealed class LowLevelKeyboardHook : IDisposable
 
         return NativeMethods.CallNextHookEx(_hookHandle, nCode, wParam, lParam);
     }
+
+    private static bool IsHeld(int vk) => (NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    private static bool IsModifier(int vk) =>
+        vk is VirtualKeys.Menu or VirtualKeys.LMenu or VirtualKeys.RMenu or
+              VirtualKeys.Shift or VirtualKeys.LShift or VirtualKeys.RShift or
+              VirtualKeys.Control or VirtualKeys.LControl or VirtualKeys.RControl or
+              VirtualKeys.LWin or VirtualKeys.RWin;
 
     public static char? ConvertVkToChar(int vk)
     {

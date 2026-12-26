@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using Geciver.App.Interop;
+using Geciver.Core.Windows;
 
 namespace Geciver.App.Services;
 
@@ -28,12 +29,13 @@ public static class FullscreenDetector
         var mi = new NativeMethods.MONITORINFO { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFO>() };
         if (!NativeMethods.GetMonitorInfo(hMon, ref mi)) return false;
 
-        // Pencere monitörün tamamını veya daha fazlasını kaplıyorsa tam ekran kabul edilir
         var isCovering = rcWin.Left <= mi.rcMonitor.Left &&
                          rcWin.Top <= mi.rcMonitor.Top &&
                          rcWin.Right >= mi.rcMonitor.Right &&
                          rcWin.Bottom >= mi.rcMonitor.Bottom;
 
-        return isCovering;
+        var style = NativeMethods.GetWindowLongPtr(fg, NativeMethods.GWL_STYLE).ToInt64();
+        var hasCaption = (style & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION;
+        return FullscreenRule.IsFullscreen(isCovering, NativeMethods.IsZoomed(fg), hasCaption);
     }
 }
