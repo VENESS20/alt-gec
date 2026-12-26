@@ -1,6 +1,6 @@
-# AltGeç — Hızlı, Hafif ve Canlı Alt+Tab Değiştiricisi
+# Geçiver — Hızlı, Hafif ve Canlı Alt+Tab Değiştiricisi
 
-AltGeç, Windows'un klasik ve yavaş Alt+Tab pencere geçiş arayüzünün yerine geçen; **C# .NET 8**, **WPF** ve saf **Win32/DWM** API'leri ile geliştirilmiş yüksek performanslı bir masaüstü aracıdır.
+Geçiver, Windows'un klasik ve yavaş Alt+Tab pencere geçiş arayüzünün yerine geçen; **C# .NET 8**, **WPF** ve saf **Win32/DWM** API'leri ile geliştirilmiş yüksek performanslı bir masaüstü aracıdır.
 
 ---
 
@@ -38,20 +38,20 @@ AltGeç, Windows'un klasik ve yavaş Alt+Tab pencere geçiş arayüzünün yerin
 ## 📐 Mimari Tasarım
 
 ```
-AltGec/
-├── AltGec.Core/           # Saf C# iş mantığı (WPF ve Win32 bağımsızlığı)
+Geciver/
+├── Geciver.Core/           # Saf C# iş mantığı (WPF ve Win32 bağımsızlığı)
 │   ├── Input/             # SwitcherInputMachine durum makinesi
 │   ├── Search/            # TextFold (Türkçe duyarsız) ve WindowSearch
 │   ├── Session/           # SwitcherSession ve dinamik GridLayout
 │   ├── Settings/          # JSON ayar modeli ve ToOptions dönüşümü
 │   └── Windows/           # WindowInfo, WindowFilter ve MruTracker
 │
-├── AltGec.App/            # WPF (.NET 8 Windows) Sunum ve Win32 Katmanı
+├── Geciver.App/            # WPF (.NET 8 Windows) Sunum ve Win32 Katmanı
 │   ├── Interop/           # NativeMethods (EnumWindows, DWM, Hooks, P/Invoke)
 │   ├── Services/          # WindowService, WindowActivator, Hook, ForegroundTracker
 │   └── Views/             # SwitcherWindow (Akrilik koyu tema) ve SettingsWindow
 │
-└── AltGec.Tests/          # 88 adet xUnit birim, entegrasyon ve benchmark testi
+└── Geciver.Tests/          # 88 adet xUnit birim, entegrasyon ve benchmark testi
 ```
 
 ---
@@ -62,7 +62,7 @@ AltGec/
 2. **Gizlilik:** Pencere başlıkları veya kullanıcı verileri asla loglanmaz veya diske yazılmaz.
 3. **Standart Kullanıcı:** Yönetici (UAC) yetkisi istemez.
 4. **Değiştirici Tuş Koruması:** `Alt`, `Shift`, `Ctrl`, `Win` gibi tuşlar asla yutulmaz; sistemin kararlılığı bozulmaz.
-5. **Güvenli Kip:** `dotnet run --project AltGec.App -- --guvenli` parametresiyle başlatıldığında klavye kancası hiç kurulmaz; yalnız tepsi üzerinden çalışır.
+5. **Güvenli Kip:** `dotnet run --project Geciver.App -- --guvenli` parametresiyle başlatıldığında klavye kancası hiç kurulmaz; yalnız tepsi üzerinden çalışır.
 
 ---
 
@@ -88,10 +88,10 @@ Proje şartnamesinde (`docs/SPEC.md`) belirtilen hedefler ile yerel test ortamı
 ### Çalıştırma
 ```powershell
 # Depoyu derle ve çalıştır
-dotnet run --project AltGec.App
+dotnet run --project Geciver.App
 
 # Güvenli kipte (kancasız) çalıştırmak için:
-dotnet run --project AltGec.App -- --guvenli
+dotnet run --project Geciver.App -- --guvenli
 ```
 
 ### Testleri Çalıştırma
@@ -104,4 +104,4 @@ dotnet test
 ## ⚠️ Bilinen Sınırlar
 
 - **Yönetici (Elevated) Pencereler:** Standart kullanıcı haklarıyla çalışan uygulamalar, Windows UIPI (User Interface Privilege Isolation) gereği yönetici haklarıyla çalışan pencereleri her zaman ön plana getiremeyebilir.
-- **Askıya Alınmış UWP Uygulamaları:** Windows tarafından askıya alınan UWP uygulamalarında DWM önizlemesi boş gelebilir; bu durumda AltGeç otomatik olarak yüksek kaliteli uygulama simgesini gösterir.
+- **Askıya Alınmış UWP Uygulamaları:** Windows tarafından askıya alınan UWP uygulamalarında DWM önizlemesi boş gelebilir; bu durumda Geçiver otomatik olarak yüksek kaliteli uygulama simgesini gösterir.

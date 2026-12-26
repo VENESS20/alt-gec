@@ -1,4 +1,4 @@
-# AltGeç Geliştirme Planı
+# Geçiver Geliştirme Planı
 
 Bu belge, şartname (`docs/SPEC.md`), çekirdek sözleşmesi (`CONTRACT.md`) ve iş bölümü yönergelerine (`ANTIGRAVITY-PROMPT.md`) uygun olarak belirlenen kilometre taşlarını ve durumlarını takip eder.
 
@@ -8,7 +8,7 @@ Bu belge, şartname (`docs/SPEC.md`), çekirdek sözleşmesi (`CONTRACT.md`) ve 
 
 ### [x] 1. Çekirdek Derleniyor ve Testler Geçiyor
 - [x] .NET 8 SDK önkoşul kontrolü (`dotnet --list-sdks`).
-- [x] `AltGec.Core` ve `AltGec.Tests` derlemesi (`dotnet build`).
+- [x] `Geciver.Core` ve `Geciver.Tests` derlemesi (`dotnet build`).
 - [x] Çekirdek birim testlerinin çalıştırılması (`dotnet test`).
   - **Sonuç:** 79/79 test sıfır hatayla geçti. Core veya test kodunda değişiklik ihtiyacı doğmadı.
 - [x] `docs/PLAN.md` plan dosyasının oluşturulması.
@@ -16,8 +16,8 @@ Bu belge, şartname (`docs/SPEC.md`), çekirdek sözleşmesi (`CONTRACT.md`) ve 
 ---
 
 ### [x] 2. Pencere Listesi, MRU ve Geçiş Penceresi İskeleti
-- [x] `AltGec.App` WPF projesinin (.NET 8, `net8.0-windows`) oluşturulması ve çözüme (`AltGec.sln`) eklenmesi.
-- [x] `AltGec.Core` proje referansının verilmesi (Core'a WPF/Win32 bağımlılığı eklenmeden).
+- [x] `Geciver.App` WPF projesinin (.NET 8, `net8.0-windows`) oluşturulması ve çözüme (`Geciver.sln`) eklenmesi.
+- [x] `Geciver.Core` proje referansının verilmesi (Core'a WPF/Win32 bağımlılığı eklenmeden).
 - [x] Win32 P/Invoke tanımları (`NativeMethods.cs`):
   - `EnumWindows`, `IsWindowVisible`, `GetWindowText`, `GetClassName`, `GetWindowThreadProcessId`.
   - `DwmGetWindowAttribute` (`DWMWA_CLOAKED`), `GetWindow(GW_OWNER)`, `GetWindowLongPtr(GWL_EXSTYLE)`.
@@ -87,7 +87,7 @@ Bu belge, şartname (`docs/SPEC.md`), çekirdek sözleşmesi (`CONTRACT.md`) ve 
 ---
 
 ### [x] 5. Arayüz Testleri, Performans Ölçümleri, Cilalama, Dokümantasyon
-- [x] `AltGec.Tests` içine Win32 ve arayüz testleri (`Win32AndIntegrationTests.cs`):
+- [x] `Geciver.Tests` içine Win32 ve arayüz testleri (`Win32AndIntegrationTests.cs`):
   - `EnumWindows` listeleme ve süzme doğruluğu testi.
   - MRU sıra sıralama ve aktivasyon takibi testi.
   - Pencere etkinleştirme ve güvenli handle testi.
