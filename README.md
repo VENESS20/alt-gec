@@ -1,4 +1,4 @@
-# Geçiver
+# AltGeç
 
 Windows için canlı önizlemeli, yazarak aranabilen Alt+Tab değiştirici. C#, .NET 8 ve WPF ile yazıldı; arayüzü Türkçedir.
 
@@ -32,26 +32,26 @@ Windows için canlı önizlemeli, yazarak aranabilen Alt+Tab değiştirici. C#, 
 Windows 10 (1809+) veya Windows 11 ve [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) gerekir.
 
 ```powershell
-git clone https://github.com/VENESS20/geciver.git
-cd geciver
-dotnet build Geciver.App -c Release
-.\Geciver.App\bin\Release\net8.0-windows\Geciver.exe
+git clone https://github.com/VENESS20/alt-gec.git
+cd alt-gec
+dotnet build AltGec.App -c Release
+.\AltGec.App\bin\Release\net8.0-windows\AltGec.App.exe
 ```
 
 Uygulama sistem tepsisinde çalışır; ayarlar ve çıkış simgenin sağ tık menüsündedir.
 
-Klavye kancası olmadan denemek için `Geciver.exe --guvenli` ile başlat. Bu kipte Alt+Tab'a dokunulmaz, geçiş tepsiden açılır.
+Klavye kancası olmadan denemek için `AltGec.App.exe --guvenli` ile başlat. Bu kipte Alt+Tab'a dokunulmaz, geçiş tepsiden açılır.
 
 ## Gizlilik ve güvenlik
 
 - Ağ isteği ve telemetri yoktur.
 - Alt+Tab'ı devralabilmek için düşük seviyeli bir klavye kancası kurar. Tuşlar kaydedilmez; pencere başlıkları ve aramalar diske yazılmaz.
 - `Alt`, `Shift`, `Ctrl` ve `Win` tuşları hiçbir zaman yutulmaz.
-- Yönetici yetkisi istemez. Ayarlar `%AppData%\Geciver\settings.json` dosyasındadır.
+- Yönetici yetkisi istemez. Ayarlar `%AppData%\AltGec\settings.json` dosyasındadır.
 
 ## Bilinen sınırlar
 
-- Yönetici olarak çalışan bir pencere öndeyken Windows, Geçiver'e tuşları iletmez; o sırada sistemin kendi Alt+Tab'ı çalışır.
+- Yönetici olarak çalışan bir pencere öndeyken Windows, AltGeç'e tuşları iletmez; o sırada sistemin kendi Alt+Tab'ı çalışır.
 - Microsoft Store (UWP) uygulamaları tek bir ortak işlem altında görünür; aynı uygulama kipi ve gizleme listesi hepsine birden uygulanır.
 - Askıya alınmış Store uygulamalarında önizleme boş kalabilir.
 
@@ -63,8 +63,8 @@ dotnet test
 
 | Klasör | İçerik |
 |---|---|
-| `Geciver.Core` | Windows'tan bağımsız mantık: tuş durum makinesi, arama, sıralama, ızgara, ayarlar |
-| `Geciver.App` | WPF arayüzü, Win32/DWM çağrıları, klavye kancası, tepsi |
-| `Geciver.Tests` | xUnit testleri |
+| `AltGec.Core` | Windows'tan bağımsız mantık: tuş durum makinesi, arama, sıralama, ızgara, ayarlar |
+| `AltGec.App` | WPF arayüzü, Win32/DWM çağrıları, klavye kancası, tepsi |
+| `AltGec.Tests` | xUnit testleri |
 
 Ayrıntılar: [çekirdek sözleşmesi](docs/CEKIRDEK.md), [şartname](docs/SPEC.md), [elle test listesi](docs/MANUEL-TEST.md).

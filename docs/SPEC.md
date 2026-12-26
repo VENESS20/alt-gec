@@ -1,4 +1,4 @@
-# Geçiver şartnamesi (v1)
+# AltGeç şartnamesi (v1)
 
 Windows tepsi uygulaması: Alt+Tab'ın yerine geçen, pencere önizlemeli, aranabilir pencere değiştirici. Bu klasör (proje kökü) tek başına bir projedir; dışındaki hiçbir şeye dokunma.
 
@@ -12,8 +12,8 @@ Sanal masaüstü yönetimi (yalnız geçerli masaüstünün pencereleri listelen
 `dotnet --list-sdks` çalıştır. .NET 8 SDK yoksa DUR ve kullanıcıya söyle, kendin kurma. Geliştirme Windows'ta yapılır.
 
 ## İş bölümü
-- **Claude** (yazıldı, DERLENMEDİ): `Geciver.Core` (mantık: pencere süzme, MRU sırası, arama, geçiş oturumu, ızgara yerleşimi, **klavye durum makinesi**, ayarlar) ve `Geciver.Tests`, `CONTRACT.md`, `Geciver.sln`.
-- **Antigravity**: `Geciver.App` (WPF; Win32 etkileşimi, klavye kancası, geçiş penceresi, tepsi, ayarlar penceresi), arayüze/Win32'ye özel testler (ayrı dosyalarda), README, MANUEL-TEST.
+- **Claude** (yazıldı, DERLENMEDİ): `AltGec.Core` (mantık: pencere süzme, MRU sırası, arama, geçiş oturumu, ızgara yerleşimi, **klavye durum makinesi**, ayarlar) ve `AltGec.Tests`, `CONTRACT.md`, `AltGec.sln`.
+- **Antigravity**: `AltGec.App` (WPF; Win32 etkileşimi, klavye kancası, geçiş penceresi, tepsi, ayarlar penceresi), arayüze/Win32'ye özel testler (ayrı dosyalarda), README, MANUEL-TEST.
 - Ayrıntı: CONTRACT.md. Çekirdekte olan mantığı arayüzde yeniden yazma.
 
 ## Teknoloji
@@ -26,7 +26,7 @@ C# / .NET 8, WPF (net8.0-windows), MVVM. Win32 için P/Invoke (NuGet paketi gere
 4. **Davranış** (Core'daki `SwitcherSession` + `SwitcherInputMachine`): Alt+Tab → ilk seçim bir önceki pencere; Tab/Shift+Tab ileri/geri; ok tuşları; Alt'ı bırakınca seçili pencereyi etkinleştir; Esc iptal; Enter onay; yazarak ara; Delete seçili pencereyi kapat (`WM_CLOSE` gönder, listeden çıkar; onay sorma, işlem SONLANDIRMA); Alt+` (ayarlanabilir tuş) yalnız ön plandaki uygulamanın pencerelerini gösterir; fare: üstüne gelince seç, tıklayınca etkinleştir, orta tuş kapat.
 5. **Pencere etkinleştirme:** küçültülmüşse geri yükle (`SW_RESTORE`), `SetForegroundWindow`; güvenilir çalışması için gerekli ince ayarları (Alt basılıyken ön plana alma kısıtı) araştırıp uygula. Alt bırakılırken `SuppressMenuActivation` true ise Alt'ın menü çubuğunu etkinleştirmesini engelle (örn. sahte bir tuş vuruşu enjekte et).
 6. **Tepsi:** durum, "Alt+Tab'ı devral" aç/kapa, Ayarlar, Çıkış. Başlangıçta `--guvenli` bağımsız değişkeni verilirse kanca kurulmaz.
-7. **Ayarlar penceresi (Türkçe):** `SwitcherSettings` alanları (devral, küçültülenleri dahil et, tüm monitörler, önizleme, tam ekranda devre dışı, tema, Windows ile başlat, dışlanan uygulamalar listesi: çalışan işlemlerden seç). Ayarlar `%AppData%\Geciver\settings.json` (Core yazar/okur).
+7. **Ayarlar penceresi (Türkçe):** `SwitcherSettings` alanları (devral, küçültülenleri dahil et, tüm monitörler, önizleme, tam ekranda devre dışı, tema, Windows ile başlat, dışlanan uygulamalar listesi: çalışan işlemlerden seç). Ayarlar `%AppData%\AltGec\settings.json` (Core yazar/okur).
 
 ## Güvenlik ve kararlılık kuralları (kesin)
 - Kanca geri çağrısında istisna oluşursa yut ve tuşu GEÇİR; hiçbir koşulda Alt/Shift/Ctrl/Win tuşlarını yutma (zaten durum makinesi yutmaz).
