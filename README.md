@@ -68,3 +68,7 @@ dotnet test
 | `AltGec.Tests` | xUnit testleri |
 
 Ayrıntılar: [çekirdek sözleşmesi](docs/CEKIRDEK.md), [şartname](docs/SPEC.md), [elle test listesi](docs/MANUEL-TEST.md).
+
+## Lisans
+
+[MIT](LICENSE)
